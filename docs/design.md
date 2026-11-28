@@ -338,8 +338,11 @@ and B are masked. Then every external script URL is classified by one tested mod
 - *Hashed file name*: the file name carries a build token (`main.3f2a1c9b.js`,
   `/_next/static/chunks/8069-<token>.js`, and Vite's default 8-character base64url tokens such as
   `index-CLlpVvjr.js`, which may contain no digit and may contain `-` or `_`). The heuristic is built
-  and tested against file names from real webpack, Next, Vite, Rollup, Parcel and esbuild builds. The
-  same URL never legitimately serves different content.
+  and tested against file names from real webpack, Next, Vite, Rollup, Parcel and esbuild builds. A
+  token needs a digit or a capital (`lib-react` and `jstz_min` are names; a Vite token with neither
+  is about one in a thousand), and a file name is read from the end, where bundlers put the hash
+  (`lib-react.eac87ac700.js`, `LoginForm.3f2a1c9b.js`). The same URL never legitimately serves
+  different content.
 - *Versioned*: a path version or a query version. On own origins a path version is treated like a
   build token (immutable): British Airways' attackers edited `modernizr-2.6.2.min.js` in place on
   BA's own server. A query version marks a new release of an own file; on third-party URLs it counts

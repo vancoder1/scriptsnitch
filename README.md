@@ -174,7 +174,9 @@ that came with it, both written by a real run against the demo site's tag-manage
   finding on the approval branch (commenters need write access; merging that pull request is still the
   approval of record). `/scriptsnitch mute <finding key>` mutes one finding.
 - While every commit on the approval branch is scriptsnitch's, each run adds new proposals to it and
-  keeps it up to date with your default branch. **Once a person has pushed to it, scriptsnitch never
+  keeps it up to date with your default branch, replacing the pull request with a fresh one when your
+  default branch can no longer be merged in (on a first run, merging one site's pull request does that
+  to the others). **Once a person has pushed to it, scriptsnitch never
   touches it again**; new findings wait for the next pull request.
 - Every entry needs a reason. The `validate` job fails a pull request while a live entry still says
   `TODO`, so a required check can enforce the 6.4.3 justification. Entries not seen for 30 days are

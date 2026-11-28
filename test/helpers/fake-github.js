@@ -151,7 +151,12 @@ export function createFakeGitHub(initial = {}) {
       if (fromHead.has(base)) return { message: 'Already up to date.' };
       const mergeBase = [...ancestors(base)].filter((c) => fromHead.has(c)).sort((x, y) => commits[y].commit.author.date.localeCompare(commits[x].commit.author.date))[0];
       const merged = { ...trees[base] };
-      for (const [path, text] of Object.entries(trees[head])) if (text !== trees[mergeBase]?.[path]) merged[path] = text;
+      for (const [path, text] of Object.entries(trees[head])) {
+        if (text === trees[mergeBase]?.[path]) continue;
+        // Both sides changed the file differently since they parted: GitHub refuses, as it does.
+        if (trees[base][path] !== trees[mergeBase]?.[path] && trees[base][path] !== text) throw new HttpError('PUT', 'update-branch', 422, '{"message":"merge conflict between base and head"}');
+        merged[path] = text;
+      }
       state.refs[headRef] = commit(merged, [head, base], `Merge branch '${p.base.ref}' into ${p.head.ref}`);
       return { message: 'Updating pull request branch.' };
     },

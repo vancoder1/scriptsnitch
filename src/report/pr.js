@@ -1,8 +1,9 @@
 // Approval pull requests (design §12): one branch and pull request per site that edits the approved
 // file. Routine (Medium) proposals go live when merged; pending (High) ones land in `pending`, which
 // merging does not approve. While every commit on the branch is the bot's, each run adds what is new
-// (contents API, never a force-push) and merges main in when behind; once a person has pushed, the
-// bot leaves the branch alone and comments once per new finding. A person's edits are never lost.
+// (contents API, never a force-push) and merges main in when behind, or replaces the pull request when
+// main cannot be merged in; once a person has pushed, the bot leaves the branch alone and comments
+// once per new finding. A person's edits are never lost.
 import { parseApproved, emptyApproved, serializeApproved, entryKey, siteSection } from '../config/approved.js';
 import { applyProposals } from '../analyze/proposals.js';
 import { readMarker, writeMarker } from './markers.js';
@@ -11,6 +12,7 @@ import { HttpError } from './github.js';
 import { short, sha256Hex } from '../util/hash.js';
 
 const NOT_PERMITTED = /not permitted to create or approve pull requests/i;
+const CONFLICT = /merge conflict/i;
 const SECOND_LEVEL = new Set(['co', 'com', 'net', 'org', 'gov', 'ac', 'edu']);
 const BADGE = { high: '🔴 High', medium: '🟠 Medium' };
 export const ENABLE_PULL_REQUESTS = 'GitHub Actions is not allowed to open pull requests in this repository, so the edits are shown here instead. To let scriptsnitch open them, go to Settings → Actions → General → Workflow permissions and tick "Allow GitHub Actions to create and approve pull requests".';
@@ -183,11 +185,23 @@ async function syncReadable(github, { site, live, approvedPath, base, propose })
         await github.createComment(open.number, [`New finding${untold.length === 1 ? '' : 's'} not in this pull request, because a person has pushed to its branch and scriptsnitch no longer changes it:`, ...untold.slice(0, 50).map((p) => `- ${describe(p)} (${code(keyOf(p))})`), ...(untold.length > 50 ? [`- …and ${untold.length - 50} more`] : []), '', 'They will come in the next one, opened after this one is merged or closed.'].join('\n'));
         for (const p of untold) for (const k of digestsOf(p)) deferred.add(k);
       }
-      if (!touched && cmp.behindBy > 0) await github.updateBranch(open.number).catch((e) => { if (!(e instanceof HttpError && e.status === 422)) throw e; });
-      const listed = live.filter((p) => digestsOf(p).some((k) => known.has(k)));
-      const body = prBody({ site, path: approvedPath, proposals: listed, goneCount: [...known].filter((k) => !liveKeys.has(k)).length, approved }, { v: 1, site, keys: [...known], deferred: [...deferred] });
-      await github.updatePull(open.number, { title, body });
-      return { prNumber: open.number, fallback: null, edits };
+      let conflict = false;
+      if (!touched && cmp.behindBy > 0) {
+        await github.updateBranch(open.number).catch((e) => {
+          if (!(e instanceof HttpError && e.status === 422)) throw e;
+          conflict = CONFLICT.test(`${e.body} ${e.message}`);
+        });
+      }
+      if (!conflict) {
+        const listed = live.filter((p) => digestsOf(p).some((k) => known.has(k)));
+        const body = prBody({ site, path: approvedPath, proposals: listed, goneCount: [...known].filter((k) => !liveKeys.has(k)).length, approved }, { v: 1, site, keys: [...known], deferred: [...deferred] });
+        await github.updatePull(open.number, { title, body });
+        return { prNumber: open.number, fallback: null, edits };
+      }
+      // The approved file changed on base in a way the branch cannot take (on a first run, every
+      // site's pull request creates it). The branch is only the bot's, so it starts again from base.
+      await github.createComment(open.number, 'The approved file changed on the base branch in a way this pull request cannot merge, so scriptsnitch closes it and opens a fresh one with the same proposals.');
+      await github.updatePull(open.number, { state: 'closed' });
     }
   }
   if (!live.length) return { prNumber: null, fallback: null, edits };

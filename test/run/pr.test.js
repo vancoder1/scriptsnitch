@@ -69,6 +69,40 @@ test('never force-pushes', async () => {
   assert.ok(gh.calls.some((c) => c.name === 'updateBranch'), 'a branch behind main is updated through the merge API');
 });
 
+test('a bot-only pull request that can no longer merge is replaced by a fresh one from main', async () => {
+  // A first run on two sites: each pull request creates the approved file, so merging one leaves the
+  // other in conflict.
+  const OTHER = 'https://blog.example';
+  const gh = createFakeGitHub({ contents: { main: { 'README.md': 'hello' } } });
+  const other = { ...routine('o'), site: OTHER, finding: 'new-slot|https://chat.example/o.js|*' };
+  const mineFirst = await sync(gh, [routine('a')]);
+  await syncApprovalPr(gh, { site: OTHER, proposals: [other], approvedPath: PATH, base: 'main', propose: 'pr' });
+  gh.commitFile(PATH, gh.file(PATH, 'scriptsnitch/approve-blog.example'), { branch: 'main', author: 'octocat', message: 'Merge the blog.example approvals' });
+
+  const r = await sync(gh, [routine('a')]);
+  const old = gh.state.pulls.find((p) => p.number === mineFirst.prNumber);
+  assert.equal(old.state, 'closed');
+  assert.match(gh.state.comments[old.number].at(-1).body, /fresh one/);
+  assert.notEqual(r.prNumber, old.number);
+  const pr = gh.state.pulls.find((p) => p.number === r.prNumber);
+  assert.equal(pr.state, 'open');
+  const file = parseApproved(gh.file(PATH, pr.head.ref), PATH);
+  assert.deepEqual(Object.keys(file.sites).sort(), [OTHER, SITE], "main's site is kept and this site's proposal is in");
+  assert.equal((await gh.compare('main', pr.head.ref)).behindBy, 0);
+});
+
+test('a pull request a person pushed to is never replaced, even when it cannot merge', async () => {
+  const OTHER = 'https://blog.example';
+  const gh = createFakeGitHub({ contents: { main: { 'README.md': 'hello' } } });
+  const first = await sync(gh, [routine('a')]);
+  gh.commitFile(PATH, gh.file(PATH, BRANCH).replace(TODO, 'Chat widget for support'), { branch: BRANCH, author: 'octocat' });
+  await syncApprovalPr(gh, { site: OTHER, proposals: [{ ...routine('o'), site: OTHER }], approvedPath: PATH, base: 'main', propose: 'pr' });
+  gh.commitFile(PATH, gh.file(PATH, 'scriptsnitch/approve-blog.example'), { branch: 'main', author: 'octocat' });
+  const r = await sync(gh, [routine('a')]);
+  assert.equal(r.prNumber, first.prNumber);
+  assert.equal(gh.state.pulls.find((p) => p.number === first.prNumber).state, 'open');
+});
+
 test('closes when its findings are gone', async () => {
   const gh = fresh();
   const { prNumber } = await sync(gh, [routine('a')]);

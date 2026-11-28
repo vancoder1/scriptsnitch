@@ -793,11 +793,14 @@ that edits `approved.json`. Only open High and Medium findings lead to proposals
   `own` suggestions are made in the body only, never in the file.
 - **Keeping the branch current.** While every commit on the branch is the bot's, each run commits
   additions for findings not yet proposed (through the contents API, never a force-push) and updates
-  the branch from `main` when needed. Once a person has pushed to it, the bot stops touching the
-  branch; it comments once per new finding key that it is not in this pull request and will come in
-  the next one, opened after this one is merged or closed. A person's edits are never lost. The body
-  lists proposals whose findings are no longer live; the pull request closes itself when none of its
-  findings is live any more.
+  the branch from `main` when needed. When `main` cannot be merged in (on a first run, every site's
+  pull request creates the approved file, so merging one leaves the others in conflict), it closes the
+  pull request and opens a fresh one from `main` with the same proposals; the push that merged the
+  other runs the workflow, so this happens within minutes. Once a person has pushed to it, the bot
+  stops touching the branch; it comments once per new finding key that it is not in this pull request
+  and will come in the next one, opened after this one is merged or closed. A person's edits are never
+  lost. The body lists proposals whose findings are no longer live; the pull request closes itself
+  when none of its findings is live any more.
 - **Checks.** Commits pushed with the default `GITHUB_TOKEN` trigger no workflows, so the `validate`
   check does not run on the bot's commits. Because the bot stops after a person's push, and a person
   must push to fill in TODO reasons, the last commit of a mergeable pull request is a person's

@@ -44,8 +44,13 @@ export function formatSummary(report) {
   return `${lines.join('\n')}\n`;
 }
 
-// The job summary (GITHUB_STEP_SUMMARY): every finding, Info included, and the full diffs. Page text
-// goes through the same escaping as issue bodies: the summary renders Markdown too.
+// GitHub rejects a job summary over 1 MiB, with an error on the run, so code sections that would not
+// fit are left out whole. Room is kept for the note that says so.
+const SUMMARY_LIMIT = 1024 * 1024 - 1024;
+const bytes = (s) => Buffer.byteLength(s, 'utf8');
+
+// The job summary (GITHUB_STEP_SUMMARY): every finding, Info included, and the full diffs while they
+// fit. Page text goes through the same escaping as issue bodies: the summary renders Markdown too.
 export function formatSummaryMarkdown(report, { diffs = [], prs = {} } = {}) {
   const high = report.findings.filter((f) => f.severity === 'high').length;
   const medium = report.findings.filter((f) => f.severity === 'medium').length;
@@ -60,6 +65,20 @@ export function formatSummaryMarkdown(report, { diffs = [], prs = {} } = {}) {
   if (report.drill) lines.push(`- Fire drill: ${report.drill.result}${report.drill.missed.length ? `, missed ${report.drill.missed.join(', ')}` : ''}`);
   for (const [site, n] of Object.entries(prs)) if (n) lines.push(`- Approval pull request for ${md(site)}: #${n}`);
   for (const n of report.notes ?? []) lines.push(`- Note: ${md(n)}`);
-  for (const d of diffs) lines.push('', `<details><summary>${md(d.subject)}</summary>`, '', d.full, '', '</details>');
-  return `${lines.join('\n')}\n`;
+  let text = lines.join('\n');
+  if (bytes(text) > SUMMARY_LIMIT) {
+    const cut = Buffer.from(text, 'utf8').subarray(0, SUMMARY_LIMIT).toString('utf8');
+    return `${cut.slice(0, cut.lastIndexOf('\n'))}\n\n…cut to fit GitHub's 1 MiB job-summary limit; report.json lists everything.\n`;
+  }
+  let size = bytes(text);
+  let left = 0;
+  for (const d of diffs) {
+    const section = ['', '', `<details><summary>${md(d.subject)}</summary>`, '', d.full, '', '</details>'].join('\n');
+    const n = bytes(section);
+    if (size + n > SUMMARY_LIMIT) { left++; continue; }
+    text += section;
+    size += n;
+  }
+  if (left) text += `\n\n${left} code section${left === 1 ? '' : 's'} left out to fit GitHub's 1 MiB job-summary limit; \`diffs/\` in the run's \`scriptsnitch-report\` artifact has them all.`;
+  return `${text}\n`;
 }

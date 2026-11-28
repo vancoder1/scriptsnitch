@@ -14,3 +14,15 @@ test('the job summary shows page text as text: no links, mentions, HTML or broke
   assert.ok(!/(^|[^\w])@octocat/.test(outside));
   assert.ok(!/<img|<b>|<script>/.test(outside));
 });
+
+test('the job summary stays under GitHub\'s 1 MiB limit, leaving out whole code sections', () => {
+  const report = { findings: [finding('https://shop.example/a.js', ['x'])], held: [], info: [], inconclusive: [], drill: null, notes: [] };
+  const big = (i) => ({ subject: `https://shop.example/${i}.js`, full: `\`\`\`js\n${`var x${i} = "é";\n`.repeat(20000)}\`\`\`` });
+  const md = formatSummaryMarkdown(report, { diffs: Array.from({ length: 30 }, (_, i) => big(i)) });
+  assert.ok(Buffer.byteLength(md) <= 1024 * 1024, `${Buffer.byteLength(md)} bytes`);
+  assert.match(md, /\| high \|/, 'the findings table is kept');
+  assert.equal((md.match(/<details>/g) ?? []).length, (md.match(/<\/details>/g) ?? []).length, 'no code section is cut in half');
+  assert.match(md, /\d+ code sections? left out/);
+  const small = formatSummaryMarkdown(report, { diffs: [big(1)].map((d) => ({ ...d, full: '```js\nx\n```' })) });
+  assert.doesNotMatch(small, /left out/);
+});

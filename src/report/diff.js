@@ -182,5 +182,5 @@ export function renderDiff(oldSource, newSource, { maxLines = 60 } = {}) {
   }
   const total = all.reduce((s, h) => s + h.changes, 0);
   const more = total - (maxLines - budget);
-  return { issue: `${fence(parts.join('\n'), 'diff')}${more > 0 ? `\n\n…and ${more} more changed lines in the job summary and in \`scriptsnitch-out/diffs/\`.` : ''}`, full };
+  return { issue: `${fence(parts.join('\n'), 'diff')}${more > 0 ? `\n\n…and ${more} more changed lines in the job summary and in \`diffs/\` in the run's \`scriptsnitch-report\` artifact.` : ''}`, full };
 }

@@ -813,8 +813,10 @@ report job downloads the previous successful run's evidence artifact (the `actio
 permission), formats both versions (a small built-in formatter breaks minified code into lines at
 statements and blocks), and shows a line diff with the added lines that contain hostnames,
 code-running calls or access to sensitive fields marked. The issue shows up to 60 changed lines; the
-job summary and `scriptsnitch-out/diffs/` hold the rest. When no previous copy exists (a new script,
-or an expired artifact), the issue shows an excerpt of the new code with the same marks.
+job summary holds the rest while it fits GitHub's 1 MiB limit (code sections that do not fit are left
+out whole), and `diffs/` in the run's `scriptsnitch-report` artifact always does. When no previous
+copy exists (a new script, or an expired artifact), the issue shows an excerpt of the new code with
+the same marks.
 
 **Approving by comment.** A comment `/scriptsnitch approve <finding key> because <reason>` on a site
 issue approves exactly one finding, without a local clone. A workflow on `issue_comment` (in the

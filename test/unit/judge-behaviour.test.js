@@ -78,6 +78,17 @@ test('probe-exfil: a value to a destination without receives, to a static path w
   assert.deepEqual(kinds(probed({ probe: probe({ storage: [{ kind: 'card', where: 'localStorage' }] }) })), ['probe-exfil:high']);
 });
 
+test('probe-exfil: a value is sent by the request with a body, not by its CORS preflight', () => {
+  // A JSON sign-in to another origin is preceded by an OPTIONS preflight to the same URL.
+  const url = 'https://auth.example/v1/accounts:signIn?key=AIzaDemo';
+  const preflight = [dest(url, { method: 'OPTIONS', type: 'Other', by: null, phase: 'probe' }), dest(url, { method: 'POST', phase: 'probe' })];
+  const probed = (appr) => run(withProbe('/login', [ext(APP)], { destinations: preflight, probe: probe({ hits: [hit('password', url, APP)] }) }, { sensitive: true }), appr);
+  const unapproved = probed(approved({ scripts: [appEntry({ input: true })] }));
+  assert.ok(unapproved.findings.some((f) => f.kind === 'probe-exfil' && f.subject.startsWith('POST https://auth.example/')), unapproved.findings.map((f) => f.subject).join('; '));
+  const receives = approved({ scripts: [appEntry({ input: true })], destinations: [{ match: 'POST https://auth.example/v1/accounts:signIn', receives: ['password'], pages: ['/login'], reason: 'r', approved: '2026-11-23' }, { match: 'https://auth.example', pages: ['/login'], reason: 'r', approved: '2026-11-23' }] });
+  assert.deepEqual(probed(receives).findings.filter((f) => f.kind === 'probe-exfil'), [], 'a POST approval covers it');
+});
+
 test('probe-exfil: the own origin receives nothing implicitly', () => {
   const appr = approved({ scripts: [appEntry({ input: true })], destinations: [{ match: SITE, pages: ['/login'], reason: 'r', approved: '2026-11-23' }] });
   const r = run(withProbe('/login', [ext(APP)], { destinations: [dest(`${SITE}/wp-content/x.php`, { method: 'POST', phase: 'probe' })], probe: probe({ hits: [hit('password', `${SITE}/wp-content/x.php`, APP)] }) }, { sensitive: true }), appr);

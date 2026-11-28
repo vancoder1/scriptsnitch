@@ -132,9 +132,11 @@ const maskIds = (path) => path.split('/').map((s) => (ID_SEGMENT.test(s) || (isB
 function judgeProbe(ctx, page, profile, v, id) {
   if (!v.probe) return;
   const base = { site: ctx.site, profile, path: page.path, visits: [id] };
-  // The visit's own request to the same origin and path: growth records carry no query.
+  // The visit's own request to the same origin and path: growth records carry no query. A CORS
+  // preflight (OPTIONS) to the same URL comes first and carries no body, so the request that does wins.
   const bare = (url) => { try { const u = new URL(url); return `${u.origin}${u.pathname}`; } catch { return url; } };
-  const requestOf = (url) => v.destinations.find((d) => d.url === url) ?? v.destinations.find((d) => bare(d.url) === bare(url)) ?? { url, method: 'POST' };
+  const withBody = (list) => list.find((d) => d.method !== 'OPTIONS') ?? list[0];
+  const requestOf = (url) => withBody(v.destinations.filter((d) => d.url === url)) ?? withBody(v.destinations.filter((d) => bare(d.url) === bare(url))) ?? { url, method: 'POST' };
   const methodOf = (url) => requestOf(url).method;
   const covering = (url) => coveringDestinations(requestOf(url).url, methodOf(url), ctx.section, page.path, page.sensitive);
   for (const h of v.probe.hits) {

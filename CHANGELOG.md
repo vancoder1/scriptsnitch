@@ -18,6 +18,10 @@ What the first run on a real site, three sign-in pages, showed.
   read from the end of a file name (`lib-react.eac87ac700.js` is `lib-react.{token}.js`).
 - **Site issues** label each finding pending or routine the way its pull request proposes it: a
   first run proposes most High findings as routine.
+- **Probe values sent across origins.** A sign-in that posts JSON to another origin (a hosted
+  identity service) is preceded by a CORS preflight to the same URL, and the value was filed under
+  that `OPTIONS` request, so a `POST` approval with `receives` never covered it. It is now filed
+  under the request that carries it.
 
 Upgrading: a script whose name was misread gets a new slot, so its open finding gets a new key once.
 An approved entry written from a misread name stops matching that file: `…/{token}.<hash>.js` for a

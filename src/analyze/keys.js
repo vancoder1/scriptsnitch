@@ -29,8 +29,10 @@ export function scriptIdentity(ref) {
   return ref.contentHash ? `code ${short(ref.contentHash)}` : null;
 }
 
-// Collects findings, merging the same key seen on several pages, profiles or visits. `visits` are
-// ids of the visits the finding was observed in (confirmation counts them); `path` is the page.
+// Collects findings, merging the same key seen on several pages, profiles or visits of one site.
+// Keys carry no site (each site has its own issue), so two sites with the same key stay two
+// findings. `visits` are ids of the visits the finding was observed in (confirmation counts them);
+// `path` is the page.
 export function createCollector() {
   const byKey = new Map();
   return {
@@ -39,10 +41,10 @@ export function createCollector() {
       const reasons = rawReasons.map((r) => bound(r, 500));
       const evidence = rawEvidence.map((e) => bound(e, 500));
       const key = findingKey(kind, subject, page);
-      let f = byKey.get(key);
+      let f = byKey.get(`${site} ${key}`);
       if (!f) {
         f = { kind, key, severity, site, page, profiles: [], subject, reasons: [], evidence: [], attributedTo, data, proposal: null, drill, seenOn: [], seen: 0, visitIds: new Set() };
-        byKey.set(key, f);
+        byKey.set(`${site} ${key}`, f);
       }
       f.severity = maxSeverity(f.severity, severity);
       if (profile && !f.profiles.includes(profile)) f.profiles = [...f.profiles, profile].sort();

@@ -22,6 +22,10 @@ What the first run on a real site, three sign-in pages, showed.
   identity service) is preceded by a CORS preflight to the same URL, and the value was filed under
   that `OPTIONS` request, so a `POST` approval with `receives` never covered it. It is now filed
   under the request that carries it.
+- **Several sites sharing a service.** A finding with the same key on two sites (the same font
+  service, identity service or field name) was merged into the first site's: the second site's issue
+  and approval pull request never showed it, and it surfaced there only after the first approved it.
+  Each site now gets its own.
 
 Upgrading: a script whose name was misread gets a new slot, so its open finding gets a new key once.
 An approved entry written from a misread name stops matching that file: `…/{token}.<hash>.js` for a

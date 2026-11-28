@@ -7,6 +7,7 @@ import { findingKey } from '../../src/analyze/keys.js';
 import { DRILL_ORIGIN } from '../../src/capture/drill.js';
 import { SITE, H, ext, inline, code, scriptRef, visit, snapshot, entry, approved, config, state } from '../helpers/snapshots.js';
 import { ownKey } from '../../src/state.js';
+import { parseApproved } from '../../src/config/approved.js';
 
 const run = (snap, appr, st = state()) => judge({ snapshot: snap, approved: appr, config: config(snap.pages.map((p) => ({ path: p.path, sensitive: p.sensitive }))), state: st, now: Date.UTC(2026, 10, 24) });
 const kinds = (r) => r.findings.map((f) => `${f.kind}:${f.severity}`).sort();
@@ -48,6 +49,22 @@ test('new-destination is keyed by origin, with the account key for keyed service
   const appr = approved({ scripts: [appEntry()], destinations: [{ match: 'https://*.google-analytics.com/g/collect?tid=G-MINE', reason: 'r', approved: '2026-11-23' }] });
   const r = run(one('/', { scripts: [ext(APP)], destinations: [dest('https://region1.google-analytics.com/g/collect?v=2&tid=G-MINE'), dest('https://region1.google-analytics.com/g/collect?v=2&tid=G-EVIL')] }), appr);
   assert.deepEqual(r.findings.map((f) => f.key), [findingKey('new-destination', 'https://region1.google-analytics.com/g/collect?tid=G-EVIL', '*')]);
+});
+
+test('the same finding on two sites is two findings, one per site', () => {
+  // Two sites calling the same service: each site's issue and approval need their own.
+  const OTHER = 'https://blog.example';
+  const appr = parseApproved(JSON.stringify({ version: 1, sites: {
+    [SITE]: { scripts: [{ id: 'app', match: APP, trust: 'deploy', pages: ['**'], reason: 'r', approved: '2026-11-23', behavior: behavior() }] },
+    [OTHER]: { scripts: [{ id: 'blog', match: `${OTHER}/js/app.js`, trust: 'deploy', pages: ['**'], reason: 'r', approved: '2026-11-23', behavior: behavior() }] },
+  } }), 'approved.json');
+  const snap = snapshot([
+    { path: '/', observed: { scripts: [ext(APP)], destinations: [dest('https://fonts.example/css')] } },
+    { site: OTHER, path: '/login', observed: { scripts: [ext(`${OTHER}/js/app.js`)], destinations: [dest('https://fonts.example/css', { by: `${OTHER}/js/app.js` })] } },
+  ], { sites: { [SITE]: { deployMarker: null }, [OTHER]: { deployMarker: null } } });
+  const r = judge({ snapshot: snap, approved: appr, state: state(), now: Date.UTC(2026, 10, 24) });
+  const fonts = [...r.findings, ...r.held].filter((f) => f.subject === 'https://fonts.example');
+  assert.deepEqual(fonts.map((f) => [f.site, f.seenOn]).sort(), [[OTHER, ['/login']], [SITE, ['/']]]);
 });
 
 test('<link> prefetch hosts are destinations matched by host alone', () => {

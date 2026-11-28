@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.1.0
+
+What the first run on a real site, three sign-in pages, showed.
+
+- **Reveal steps.** A page's `reveal` steps run after it loads and before it is judged, so the probe
+  reaches a sign-in form that appears only after a click ("Use email instead"). A selector starting
+  with `/` or `(` is XPath, to find such a button by its text.
+- **Approval pull requests that can no longer merge.** On a first run with several sites, every
+  site's pull request creates the approved file, so merging one left the others unmergeable. A
+  pull request only the bot has pushed to is now replaced by a fresh one from your default branch,
+  within minutes of the merge. One a person pushed to is still never touched.
+- **Job summary.** It stays under GitHub's 1 MiB limit (a first run wrote 8.3 MB, so GitHub dropped it
+  and showed an error); code sections that do not fit are left out whole. The report job uploads
+  `report.json` and every diff as the `scriptsnitch-report` artifact, where the texts now point.
+- **Build tokens.** Names like `lib-react` and `jstz_min` are no longer read as hashes, and the hash is
+  read from the end of a file name (`lib-react.eac87ac700.js` is `lib-react.{token}.js`).
+- **Site issues** label each finding pending or routine the way its pull request proposes it: a
+  first run proposes most High findings as routine.
+
+Upgrading: a script whose name was misread gets a new slot, so its open finding gets a new key once.
+An approved entry written from a misread name stops matching that file: `…/{token}.<hash>.js` for a
+file that another `*.{token}.js` entry covers is simply proposed for removal after 30 days, and
+`…/{token}.js` for a plain name such as `jstz_min.js` should have `{token}` replaced by the name
+before you upgrade, or the file is reported as new.
+
 ## 1.0.0
 
 First release.

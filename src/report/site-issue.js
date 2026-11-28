@@ -56,37 +56,39 @@ const hostOf = (site) => { try { return new URL(site).host; } catch { return sit
 // `c` is the code span to use: cellCode inside a table, code elsewhere.
 const where = (e, c = code) => `${(e.seenOn?.length ? e.seenOn : [e.page]).map(c).join(', ')}${e.profiles?.length ? ` (${e.profiles.map(md).join(', ')})` : ''}`;
 const more = (n, what) => (n > 0 ? [`…and ${n} more ${what}; report.json and the job summary list everything.`, ''] : []);
-const row = (key, e, today, links) => {
+// How a finding is approved is how this run proposed it (a first run proposes most High findings as
+// routine); a finding with no proposal goes by its severity.
+const row = (key, e, today, links, modes) => {
   const gone = e.acceptedAt ? `**Accepted with a deploy on ${e.acceptedAt}, not approved: close this issue if that deploy was yours.** ` : e.last !== today ? `**Not seen since ${e.last}.** ` : '';
   const why = `${gone}${(e.reasons ?? []).map(md).join('<br>')}${links.evidenceUrl ? ` [evidence](${links.evidenceUrl})` : ''}`;
-  const approve = e.severity === 'high' ? 'pending' : 'routine';
+  const approve = modes.get(key) ?? (e.severity === 'high' ? 'pending' : 'routine');
   return `| ${BADGE[e.severity] ?? e.severity} | ${cellCode(e.kind)} ${cellCode(e.subject)} | ${where(e, cellCode)} | ${why} | ${links.prUrl ? `[${approve}](${links.prUrl})` : approve} |`;
 };
-const table = (entries, today, links, max = Infinity) => [['| Severity | Finding | Where | Why | To approve |', '| --- | --- | --- | --- | --- |', ...entries.slice(0, max).map(([k, e]) => row(k, e, today, links))].join('\n'), '', ...more(entries.length - max, 'findings')].join('\n').trimEnd();
+const table = (entries, today, links, modes, max = Infinity) => [['| Severity | Finding | Where | Why | To approve |', '| --- | --- | --- | --- | --- |', ...entries.slice(0, max).map(([k, e]) => row(k, e, today, links, modes))].join('\n'), '', ...more(entries.length - max, 'findings')].join('\n').trimEnd();
 const order = ([, a], [, b]) => Number(b.severity === 'high') - Number(a.severity === 'high') || a.first.localeCompare(b.first);
 
-function render({ site, active, muted, today, links, diffs, firstRun, notify, edits, withDiffs = true, maxRows = Infinity }) {
+function render({ site, active, muted, today, links, modes, diffs, firstRun, notify, edits, withDiffs = true, maxRows = Infinity }) {
   const lines = [];
   if (firstRun) lines.push('> Nothing is approved for this site yet. Everything below was seen on its first run: this inventory is only as clean as the site is today. Review it in the approval pull request before merging.', '');
   if (active.length) {
-    lines.push(`**${active.length} unapproved change${active.length === 1 ? '' : 's'} on ${md(site)}.** Last checked ${today}${links.runUrl ? ` ([run](${links.runUrl}))` : ''}.`, '', table(active, today, links, maxRows), '');
+    lines.push(`**${active.length} unapproved change${active.length === 1 ? '' : 's'} on ${md(site)}.** Last checked ${today}${links.runUrl ? ` ([run](${links.runUrl}))` : ''}.`, '', table(active, today, links, modes, maxRows), '');
     lines.push('<details><summary>Finding keys</summary>', '', ...active.slice(0, maxRows).map(([k]) => `- ${code(k)}`), '', ...more(active.length - maxRows, 'keys'), '</details>', '');
     if (withDiffs) {
       for (const [k, e] of active) {
         if (diffs?.has(k)) lines.push(`<details><summary>What changed: ${md(e.subject)}</summary>`, '', diffs.get(k), '', '</details>', '');
       }
     }
-    lines.push(`To approve, check each entry in the approval pull request${links.prUrl ? ` (${links.prUrl})` : ''} and merge it, or comment ${code('/scriptsnitch approve <finding key> because <reason>')} here. High findings are only ever proposed as pending: a person moves them into the live file. To dismiss everything listed, close this issue; the findings in it are muted until something new appears.`, '');
+    lines.push(`To approve, check each entry in the approval pull request${links.prUrl ? ` (${links.prUrl})` : ''} and merge it, or comment ${code('/scriptsnitch approve <finding key> because <reason>')} here. Those marked pending go into the approved file's \`pending\` list, which merging does not approve: a person moves them into the live file. To dismiss everything listed, close this issue; the findings in it are muted until something new appears.`, '');
   } else {
     lines.push(`Nothing unapproved is live on ${md(site)}. Last checked ${today}${links.runUrl ? ` ([run](${links.runUrl}))` : ''}.`, '');
   }
   if (edits && active.length) lines.push('<details><summary>Proposed edits to the approved file</summary>', '', maxRows === Infinity ? edits : 'Too long to show here: the job summary has them.', '', '</details>', '');
-  if (muted.length) lines.push(`<details><summary>Muted (${muted.length})</summary>`, '', table(muted, today, links, maxRows), '', '</details>', '');
+  if (muted.length) lines.push(`<details><summary>Muted (${muted.length})</summary>`, '', table(muted, today, links, modes, maxRows), '', '</details>', '');
   if (notify.length) lines.push(`cc ${notify.map((n) => `@${n}`).join(' ')}`);
   return lines.join('\n').trimEnd();
 }
 
-export async function reconcileSite(github, { site, issue = null, siteState = null, findings, run, now = Date.now(), notify = [], links = {}, diffs = new Map(), edits = null }) {
+export async function reconcileSite(github, { site, issue = null, siteState = null, findings, run, now = Date.now(), notify = [], links = {}, modes = new Map(), diffs = new Map(), edits = null }) {
   const today = isoDate(now);
   const prev = siteState ?? emptySiteState(site);
   const st = structuredClone(prev);
@@ -143,7 +145,7 @@ export async function reconcileSite(github, { site, issue = null, siteState = nu
   else action = issue.state === 'open' ? 'close' : 'keep';
   st.closedByBot = action === 'close' || (action === 'keep' && prev.closedByBot);
 
-  const view = { site, active, muted, today, links, diffs, firstRun: findings.some((f) => f.firstRun), notify, edits };
+  const view = { site, active, muted, today, links, modes, diffs, firstRun: findings.some((f) => f.firstRun), notify, edits };
   // The marker is fitted first; the text gets the rest of the body, with fewer rows until it fits.
   const kept = fitSiteState(compact(st), MARKER_LIMIT);
   const room = BODY_LIMIT - markerText('site', kept).length - 1;

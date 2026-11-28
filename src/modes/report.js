@@ -149,6 +149,7 @@ export async function report({ snapshotPath, outDir = dirname(snapshotPath), con
     const siteResult = await reconcileSite(github, {
       site, issue: existing?.issue ?? null, siteState: existing?.state ?? null, findings: group.findings, run: { conclusive: conclusiveBySite.get(site) ?? new Set(), observed, acceptedByDeploy: new Set(result.acceptedByDeploy ?? []) }, now, notify: config.notify ?? [],
       links: { runUrl, prUrl: pr.prNumber && repoUrl ? `${repoUrl}/pull/${pr.prNumber}` : null, evidenceUrl: runUrl ? `${runUrl}#artifacts` : null },
+      modes: new Map(proposals.flatMap((p) => [p.finding, ...(p.also ?? [])].filter(Boolean).map((k) => [k, p.mode]))),
       diffs, edits: pr.fallback === 'issue' ? pr.edits : null,
     });
     siteStates.push(siteResult);

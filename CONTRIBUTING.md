@@ -44,8 +44,9 @@ changes one thing.
 - **The findings table is the contract.** Severities and kinds follow design §10 and the README. A
   change there changes what wakes people up; argue it in the pull request.
 - **`pending` never approves.** The loader ignores the `pending` list, High findings are only ever
-  proposed there, and moving an item out takes a deliberate act (a hand edit, `approve --id`, or a
-  comment). Nothing may route a High proposal into a live section.
+  proposed there (except on a site's first run, which proposes the inventory with its own split:
+  design §10), and moving an item out takes a deliberate act (a hand edit, `approve --id`, or a
+  comment). Nothing else may route a High proposal into a live section.
 - **Never touch a branch a person pushed to.** Scheduled runs change the approval pull request only
   while every commit on its branch is the bot's (`src/report/pr.js`). The one exception is the
   comment command, which a person with write access asks for: it adds one commit to the open approval

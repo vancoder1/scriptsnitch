@@ -22,6 +22,20 @@ async function step(gh, n, findings, { site = SITE, conclusive = allConclusive, 
 const issuesFor = (gh, site = SITE) => gh.state.issues.filter((i) => readMarker(i.body, 'site')?.site === site);
 const commentsOn = (gh, issue) => (gh.state.comments[issue.number] ?? []).map((c) => c.body);
 
+test('each row says how its finding is proposed: a first run proposes most High findings as routine', async () => {
+  const gh = createFakeGitHub();
+  const firstRun = { ...H1, firstRun: true };
+  const label = async (modes) => {
+    await reconcileSite(gh, { site: SITE, findings: [firstRun], run: { conclusive: allConclusive }, now: day(0), links: {}, diffs: new Map(), modes });
+    const body = issuesFor(gh).at(-1).body;
+    return body.split('\n').find((l) => l.includes('evil.example/x.js') && l.startsWith('|')).split('|').at(-2).trim();
+  };
+  assert.equal(await label(new Map([[H1.key, 'routine']])), 'routine');
+  gh.state.issues.length = 0;
+  assert.equal(await label(new Map()), 'pending', 'without a proposal the severity decides');
+  assert.doesNotMatch(issuesFor(gh).at(-1).body, /High findings are only ever proposed as pending/);
+});
+
 test('opens one issue per site with the worst severity in the title', async () => {
   const gh = createFakeGitHub();
   await step(gh, 0, [M1, H1]);

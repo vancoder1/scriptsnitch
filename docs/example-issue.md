@@ -24,6 +24,6 @@
 
 </details>
 
-To approve, check each entry in the approval pull request (https://github.com/acme/shop/pull/4) and merge it, or comment `/scriptsnitch approve <finding key> because <reason>` here. High findings are only ever proposed as pending: a person moves them into the live file. To dismiss everything listed, close this issue; the findings in it are muted until something new appears.
+To approve, check each entry in the approval pull request (https://github.com/acme/shop/pull/4) and merge it, or comment `/scriptsnitch approve <finding key> because <reason>` here. Those marked pending go into the approved file's `pending` list, which merging does not approve: a person moves them into the live file. To dismiss everything listed, close this issue; the findings in it are muted until something new appears.
 
 cc @octocat

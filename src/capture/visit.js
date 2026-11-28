@@ -50,7 +50,8 @@ async function expectPresent(ctx, sessionId, expect) {
 }
 
 // Steps first (their pages are not judged), then a full load of the page itself, settling, one
-// scroll to the bottom, and settling again.
+// scroll to the bottom, and settling again. Reveal steps then run on the page, which is judged with
+// what they showed.
 async function load(ctx, session, page, profile, logs, env, { beforeNavigate } = {}) {
   if (page.steps?.length) {
     try {
@@ -70,6 +71,14 @@ async function load(ctx, session, page, profile, logs, env, { beforeNavigate } =
   await scrollToBottom(ctx, session.id, profile.viewport);
   await settle(logs.net, logs.scripts, { ...page.settle, capMs: 5000 });
   if (page.expect && !(await expectPresent(ctx, session.id, page.expect))) return { reason: 'expected content missing', consent };
+  if (page.reveal?.length) {
+    try {
+      await runSteps(ctx, session.id, page.reveal, { env });
+    } catch (err) {
+      return { reason: `reveal ${err.message}`, consent };
+    }
+    await settle(logs.net, logs.scripts, { ...page.settle, capMs: 5000 });
+  }
   return { reason: first.timedOut && logs.scripts.parsed.length === 0 ? 'timed out' : null, consent };
 }
 

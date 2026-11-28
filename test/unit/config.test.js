@@ -23,6 +23,7 @@ test('applies the documented defaults', () => {
   assert.equal(p.probe, 'auto');
   assert.equal(p.expect, null);
   assert.deepEqual(p.steps, []);
+  assert.deepEqual(p.reveal, []);
   assert.equal(p.consent, 'accept');
   assert.deepEqual(p.settle, { quietMs: 1000, scriptQuietMs: 1500, capMs: 15000 });
 });
@@ -52,6 +53,12 @@ test('rejects unknown fields with a pointer to them', () => {
 test('rejects a step with two actions or with none', () => {
   assert.equal(pointerOf(() => parse({ pages: [{ name: 'x', url: 'https://a.example/', steps: [{ goto: 'https://a.example/a', click: '#b' }] }] })), '/pages/0/steps/0');
   assert.equal(pointerOf(() => parse({ pages: [{ name: 'x', url: 'https://a.example/', steps: [{}] }] })), '/pages/0/steps/0');
+});
+
+test('reveal steps run on the loaded page, so they click, type and wait but never go elsewhere', () => {
+  const reveal = [{ click: "//button[contains(., 'Use email instead')]" }, { wait: '#password' }];
+  assert.deepEqual(parse({ pages: [{ name: 'x', url: 'https://a.example/login', reveal }] }).pages[0].reveal, reveal);
+  assert.equal(pointerOf(() => parse({ pages: [{ name: 'x', url: 'https://a.example/login', reveal: [{ goto: 'https://a.example/other' }] }] })), '/pages/0/reveal');
 });
 
 test('rejects a type step without value, secret or totp', () => {

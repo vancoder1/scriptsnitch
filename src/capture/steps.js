@@ -32,8 +32,17 @@ export async function navigate(ctx, sessionId, url, capMs = 15000) {
   return { ok: true };
 }
 
+// A selector starting with "/" or "(" is XPath, which can find a button by its text
+// (//button[contains(., 'Use email instead')]) when it has no id or stable class; anything else is CSS.
 export async function querySelector(ctx, sessionId, selector) {
   const { root } = await ctx.send('DOM.getDocument', { depth: 0 }, sessionId);
+  if (/^[/(]/.test(selector)) {
+    const search = await ctx.send('DOM.performSearch', { query: selector }, sessionId).catch(() => null);
+    if (!search) return null;
+    const { nodeIds = [] } = search.resultCount ? await ctx.send('DOM.getSearchResults', { searchId: search.searchId, fromIndex: 0, toIndex: 1 }, sessionId).catch(() => ({})) : {};
+    await ctx.send('DOM.discardSearchResults', { searchId: search.searchId }, sessionId).catch(() => {});
+    return nodeIds[0] || null;
+  }
   const { nodeId } = await ctx.send('DOM.querySelector', { nodeId: root.nodeId, selector }, sessionId).catch(() => ({ nodeId: 0 }));
   return nodeId || null;
 }

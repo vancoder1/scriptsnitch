@@ -288,7 +288,7 @@ this table.
 
 | Key | Meaning |
 | --- | --- |
-| `pages` | The pages to watch: `name`, `url`, `site` [the URL's origin], `sensitive` [false], `expect`, `steps`, `probe` [automatic: on pages with a password or card field], `consent`, `settle` (`quietMs`, `scriptQuietMs`, `capMs`) |
+| `pages` | The pages to watch: `name`, `url`, `site` [the URL's origin], `sensitive` [false], `expect`, `steps`, `reveal`, `probe` [automatic: on pages with a password or card field], `consent`, `settle` (`quietMs`, `scriptQuietMs`, `capMs`) |
 | `approved` | Path of the approved file [`scriptsnitch/approved.json`] |
 | `notify` | GitHub users assigned to site issues and mentioned on new findings (teams as `org/team` are mentioned only) |
 | `profiles` | [`["desktop", "mobile"]`] |
@@ -311,6 +311,15 @@ ms}`. Secrets come from the reusable workflow's `step-secrets`, a JSON object su
 `{"SHOP_USER": "…", "SHOP_PASSWORD": "…"}`, reach only the collect step, are masked in logs and are
 replaced by `[redacted]` in the snapshot and evidence (values of six characters or more). After the
 steps, the page is loaded fresh at its `url`; only that load is judged.
+
+**`reveal`** steps run on that load, after `expect` is checked and before the page is judged, for a
+form that appears only after a click ("Use email instead"): `"reveal": [{"click": "//button[contains(.,
+'Use email instead')]"}]`. They take the same steps except `goto`, and what they show (the form, the
+scripts it loads) is judged and probed with the page. A reveal step that finds nothing makes the visit
+inconclusive.
+
+A **selector** is CSS, or XPath when it starts with `/` or `(`, which finds an element by its text when
+it has no id or stable class.
 
 ### Action inputs
 

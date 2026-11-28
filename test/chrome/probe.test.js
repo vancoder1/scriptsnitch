@@ -114,3 +114,32 @@ test('an iframe that came and went before the probe does not stop it', async (t)
   assert.equal(visit.conclusive, true);
   assert.equal(visit.probe.submitted, true);
 });
+
+const revealed = async (reveal, profile = 'desktop') => {
+  await site.setScenario('hidden-login');
+  return visitPage(browser, { ...loginPage(), reveal }, profile, { role: 'probe', mode: 'probe', values: probeValues(), own: new Set([site.origin('shop.test')]) });
+};
+
+test('a reveal step shows a form that appears only after a click, so the probe reaches it', async (t) => {
+  if (!browser) return t.skip('no Chrome');
+  for (const profile of ['desktop', 'mobile']) {
+    const visit = await revealed([{ click: "//button[contains(., 'Use email instead')]" }], profile);
+    assert.equal(visit.conclusive, true, `${profile}: ${visit.reason}`);
+    assert.equal(visit.probe.submitted, true, profile);
+    assert.ok(visit.probe.hits.some((h) => h.kind === 'password' && h.url.endsWith('/c')), `${profile}: the skimmer is caught`);
+    assert.deepEqual(posts(), [], `${profile}: nothing reached the server`);
+  }
+});
+
+test('without a reveal step the hidden form is not filled', async (t) => {
+  if (!browser) return t.skip('no Chrome');
+  const visit = await revealed([]);
+  assert.equal(visit.probe.hits.some((h) => h.kind === 'password'), false);
+});
+
+test('a reveal step that finds nothing makes the visit inconclusive and says so', async (t) => {
+  if (!browser) return t.skip('no Chrome');
+  const visit = await revealed([{ click: "//button[contains(., 'Use a passkey')]" }]);
+  assert.equal(visit.conclusive, false);
+  assert.match(visit.reason, /^reveal step 1 \(click\): no element matches/);
+});

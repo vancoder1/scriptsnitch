@@ -78,6 +78,8 @@ const page = {
     sensitive: { spec: { type: 'boolean' }, default: false },
     expect: { spec: expect },
     steps: { spec: { type: 'array', items: step }, default: [] },
+    // Run on the loaded page before it is checked, to show a form that appears only after a click.
+    reveal: { spec: { type: 'array', items: step, check: (steps) => (steps.some((s) => s.goto !== undefined) ? 'reveal steps run on the loaded page, so they cannot use goto' : null) }, default: [] },
     probe: { spec: { oneOf: [{ type: 'boolean' }, { type: 'string', enum: ['auto'] }], message: 'probe is true, false or "auto"' }, default: 'auto' },
     consent: { spec: consent },
     settle: { spec: settle },

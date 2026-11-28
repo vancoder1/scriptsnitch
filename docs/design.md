@@ -890,7 +890,7 @@ accepted by trust or deploy evidence (Info), timing.
 `sites` [none], per site origin: `deployMarker`, either `{"url": …}` (the SHA-256 of the response
 body) or `{"page": …, "selector": …, "attribute": …}` (an attribute's value, for example a build meta
 tag); and per page: `name`, `url`, `site` [the URL's origin], `sensitive` [false], `expect`, `steps`,
-`probe` [automatic], `settle` overrides.
+`reveal`, `probe` [automatic], `settle` overrides.
 
 Also `consent` [`"accept"`] at the top level or per page.
 
@@ -900,6 +900,12 @@ code is generated with RFC 6238 defaults, SHA-1, 30 s, 6 digits, by `node:crypto
 selector or milliseconds). Secret values come from the collect step's
 environment, are never logged, and are redacted from the snapshot and evidence by value. Step pages
 are not judged (section 7). scriptsnitch is not a crawler and does not follow links.
+
+**Reveal:** steps (no `goto`) run on the loaded page after `expect` and before it is judged, then a
+short settle. Single-page apps often render a sign-in form only after "Use email instead" is
+clicked; without them the probe has no field to fill. What they show is judged with the page, since
+it is the page as a person sees it. A selector starting with `/` or `(` is XPath (through
+`DOM.performSearch`, so nothing runs in the page), which finds a button by its text.
 
 ## 14. Interfaces
 

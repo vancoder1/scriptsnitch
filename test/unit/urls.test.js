@@ -27,6 +27,23 @@ test('isBuildToken wants something that looks random', () => {
   assert.equal(isBuildToken('abc123'), false); // too short
 });
 
+test('lowercase words joined by a dash or underscore are names, not build tokens', () => {
+  assert.equal(isBuildToken('lib-react'), false);
+  assert.equal(isBuildToken('jstz_min'), false);
+  assert.equal(isBuildToken('lib-router'), false);
+  assert.equal(isBuildToken('B_x-9aQz'), true);
+  assert.equal(classifyUrl('https://shop.example/js/jstz_min.js', { own: true }).kind, 'floating');
+});
+
+test('the build token is the last token-like part of a file name', () => {
+  for (const [url, slot] of [
+    ['https://shop.example/static/js/lib-react.eac87ac700.js', 'https://shop.example/static/js/lib-react.{token}.js'],
+    ['https://shop.example/static/js/async/LoginForm.3f2a1c9b.js', 'https://shop.example/static/js/async/LoginForm.{token}.js'],
+    ['https://shop.example/static/js/main.3f2a1c9b.chunk.js', 'https://shop.example/static/js/main.{token}.chunk.js'],
+    ['https://shop.example/assets/index-B_x-9aQz.js', 'https://shop.example/assets/index-{token}.js'],
+  ]) assert.equal(slotOf(url, classifyUrl(url, { own: true })), slot, url);
+});
+
 test('own path versions are versioned, third-party query versions float', () => {
   const own = classifyUrl('https://shop.example/js/modernizr-2.6.2.min.js', { own: true });
   assert.equal(own.kind, 'versioned');

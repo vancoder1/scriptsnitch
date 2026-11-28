@@ -4,11 +4,12 @@ import { accountKeyParams } from './hosts.js';
 const QUERY_VERSION_PARAMS = ['ver', 'v', 'version', '_v', 'rev'];
 
 // A content-derived token: 8-40 characters. Hex needs both digits and letters; other tokens need
-// two character classes and no run of more than five lowercase letters (words have long runs).
+// two character classes, one of them a digit or a capital (lib-react and jstz_min are names), and no
+// run of more than five lowercase letters (words have long runs).
 export function isBuildToken(s) {
   if (typeof s !== 'string' || s.length < 8 || s.length > 40 || !/^[A-Za-z0-9_-]+$/.test(s)) return false;
   if (/^[0-9a-f]+$/.test(s)) return /[0-9]/.test(s) && /[a-f]/.test(s);
-  if (/^[0-9]+$/.test(s)) return false;
+  if (/^[0-9]+$/.test(s) || !/[0-9A-Z]/.test(s)) return false;
   const classes = [/[a-z]/, /[A-Z]/, /[0-9]/, /[_-]/].filter((r) => r.test(s)).length;
   if (classes < 2) return false;
   const longestLower = Math.max(0, ...(s.match(/[a-z]+/g) ?? []).map((run) => run.length));
@@ -16,10 +17,11 @@ export function isBuildToken(s) {
 }
 
 // The build token inside a file name, preferring the part after a dash (name-TOKEN) over a whole
-// dot-separated part, so Vite's index-B_x-9aQz.js yields B_x-9aQz, not index-B_x-9aQz.
+// dot-separated part, so Vite's index-B_x-9aQz.js yields B_x-9aQz, not index-B_x-9aQz. Parts are read
+// from the end, where bundlers put the hash: LoginForm.3f2a1c9b.js yields 3f2a1c9b, not LoginForm.
 function tokenInFilename(filename) {
   const stem = filename.replace(/\.[mc]?js$/i, '');
-  for (const part of stem.split('.')) {
+  for (const part of stem.split('.').reverse()) {
     for (let i = part.indexOf('-'); i !== -1; i = part.indexOf('-', i + 1)) {
       const tail = part.slice(i + 1);
       if (isBuildToken(tail)) return tail;

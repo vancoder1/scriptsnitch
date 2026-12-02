@@ -330,7 +330,8 @@ it has no id or stable class.
 **`source`** checks a site's own files against the repository it deploys from:
 `"source": {"repo": "owner/name", "branch": "main", "paths": {"/": ""}, "token": "SHOP_REPO_TOKEN"}`
 [branch `main`]. It needs a `deployMarker` `{"url": …}` whose file holds the deployed commit, for
-example from a deploy step that runs `git rev-parse HEAD > deploy-version.txt` before uploading.
+example `git rev-parse HEAD > deploy-version.txt`, uploaded on its own once the rest of the deploy has
+succeeded, so it never names files that are still uploading or never arrived.
 `paths` maps URL path prefixes to repository folders (`""` for the root, `"public/"` for a folder); the
 longest prefix decides, and `null` leaves out a folder your deploy builds instead of copying, such as
 `"/assets/build/": null`. `token` names a `step-secrets` variable holding a fine-grained token with
@@ -400,9 +401,10 @@ Common options: `--config`, `--out`, `--chrome`.
 - Sites without hashed file names show deploys only through a `deployMarker`; without one, every
   change to an own file on a sensitive page is reported.
 - With a `source`, a file must be served as committed. One your deploy changes (minifies, fills in,
-  stores in Git LFS, converts line endings) never matches: leave its folder out of `paths`. A run that
-  lands during a deploy can see the new marker beside old files and report them once. Up to 200 own
-  files per site are checked in a run; for the rest the check counts as unable to run.
+  stores in Git LFS, converts line endings) never matches: leave its folder out of `paths`. A run
+  during a deploy, or after one that failed partway, can see the marker and the files at different
+  commits: those files are reported until a deploy completes. Up to 200 own files per site are checked
+  in a run; for the rest the check counts as unable to run.
 - In a version folder (Magento's `/static/version…/`) every file shares the version, so a script first
   loaded between deploys is reported as a new build file; the next deploy, or approving it, settles it.
 - The CLI's `check` is stateless: no deploy history and no cross-run confirmation.

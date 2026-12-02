@@ -1152,7 +1152,8 @@ Releases: tag `vX.Y.Z`, GitHub release, move `v1`.
 - GitHub turns off scheduled workflows in a public repository after 60 days without activity; the
   status issue's first line shows when the last run was.
 - With a `source`, files must be served as committed; a folder the deploy builds or rewrites is left
-  out of its paths. A run during a deploy can see the new marker beside old files.
+  out of its paths. A run during a deploy, or after one that failed partway, can see the marker and
+  the files at different commits.
 - It detects; it does not block. A compromised collect job could hide findings.
 - Supporting PCI DSS 6.4.3 and 11.6.1 evidence is not compliance; the assessor decides.
 

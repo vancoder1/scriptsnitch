@@ -4,6 +4,7 @@ import { classifyUrl, slotOf, fileIdentity } from './urls.js';
 import { accountKey, accountKeyParams, sharedHostKind, vendorOf, vendorOwnHosts } from './hosts.js';
 import { coveringScripts, originOf } from './approval.js';
 import { buildFileAccepted } from './deploy.js';
+import { verifyFile } from './source.js';
 import { matchUrl, coversPage } from '../config/patterns.js';
 import { short } from '../util/hash.js';
 import { ownKey } from '../state.js';
@@ -59,6 +60,28 @@ function remember(st, k, hash) {
   st.ownHashes[k] = list.length === 1 ? list[0] : list;
 }
 
+// A file under the site's source (design §8, "Source") is judged by the repository alone, on every
+// run: a hash known from earlier runs or a deploy makes no difference while the check can run.
+function judgeVerified(ctx, page, base, url, cls, hash, k, verdict, data) {
+  const { st } = ctx;
+  const known = knownIn(knownHashes(st, k), hash);
+  if (verdict.ok) {
+    if (known) return;
+    remember(st, k, hash);
+    if (ctx.entry.previous) {
+      ctx.acceptByDeploy(`content:${url}|${hash}`);
+      ctx.add({ ...base, kind: 'accepted', subject: url, severity: 'info', reasons: [verdict.why] });
+    }
+    return;
+  }
+  // When the check cannot run, a known file stays quiet and a new or changed one is reported as
+  // with no deploy evident.
+  if (verdict.unavailable && known) return;
+  ctx.reportedSlots.add(slotOf(url, cls));
+  const severity = page.sensitive ? (verdict.unavailable ? 'medium' : 'high') : (verdict.unavailable ? 'info' : 'medium');
+  ctx.add({ ...base, kind: 'own-change', subject: url, page: page.sensitive ? page.path : '*', severity, reasons: [verdict.why], evidence: [hash], data });
+}
+
 function judgeOwnFile(ctx, page, base, url, cls, obs, covering) {
   const { st } = ctx;
   const hash = obs.ref.contentHash;
@@ -69,6 +92,8 @@ function judgeOwnFile(ctx, page, base, url, cls, obs, covering) {
   if (covering.some((e) => e.sha256?.includes(hash))) { remember(st, k, hash); return; }
   const immutable = cls.kind === 'hashed' || cls.kind === 'versioned';
   const data = { url, hash, page: page.path, sensitive: page.sensitive, slot: slotOf(url, cls), entryId: deployEntry.id };
+  const verdict = verifyFile(ctx.source, ctx.site, url, hash);
+  if (verdict) { judgeVerified(ctx, page, base, url, cls, hash, k, verdict, data); return; }
   if (prev && !knownIn(knownHashes(st, k), hash)) {
     if (immutable) {
       ctx.add({ ...base, kind: 'in-place-change', subject: url, severity: 'high', reasons: [cls.kind === 'hashed' ? 'the content changed at a file name that carries a build token' : `the content of version ${cls.version} changed in place`], evidence: [hash], data });

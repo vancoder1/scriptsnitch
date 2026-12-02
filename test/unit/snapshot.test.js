@@ -62,3 +62,13 @@ test('rejects text where a number is expected', () => {
   s.pages[0].profiles.desktop.visits[0].peers = '2';
   assert.equal(pointerOf(() => validateSnapshot(s)), '/pages/0/profiles/desktop/visits/0/peers');
 });
+
+test('a site\'s source is what the repository holds at a commit, or why it could not be read', () => {
+  const s = snapshot();
+  const source = { repo: 'acme/shop', branch: 'main', paths: { '/': '', '/build/': null }, commit: 'c'.repeat(40), onBranch: true, error: null, files: { '/app.js': H, '/gone.js': null } };
+  s.sites['https://shop.example'] = { deployMarker: H, deployMarkerSet: true, source };
+  assert.deepEqual(validateSnapshot(s).sites['https://shop.example'].source, source);
+  assert.equal(validateSnapshot(snapshot()).sites['https://shop.example'].source, null, 'none set up');
+  s.sites['https://shop.example'].source = { ...source, commit: 'main' };
+  assert.equal(pointerOf(() => validateSnapshot(s)), '/sites/https:~1~1shop.example/source');
+});

@@ -94,6 +94,19 @@ const deployMarker = {
   message: 'deployMarker is {"url": …} or {"page": …, "selector": …, "attribute": …}',
 };
 
+// A URL path prefix and the repository folder it serves from ('' for the root), or null for a folder
+// the deploy builds rather than copies from the repository.
+const sourcePath = (s) => (s.split('/').slice(0, -1).every((x) => x && x !== '.' && x !== '..') ? null : 'a folder name cannot be empty, "." or ".."');
+const source = {
+  type: 'object',
+  fields: {
+    repo: { spec: { type: 'string', pattern: /^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/, patternMessage: 'repo is owner/name' }, required: true },
+    branch: { spec: { type: 'string', pattern: /^\S+$/, patternMessage: 'branch is a branch name' }, default: 'main' },
+    paths: { spec: { type: 'object', values: { oneOf: [{ type: 'null' }, { type: 'string', pattern: /^(?:[^/]+\/)*$/, patternMessage: 'a repository folder is "" for the root, or ends with / and does not start with /', check: sourcePath }], message: 'each path maps to a repository folder ("" for the root, or a folder ending in /) or to null' } }, required: true },
+    token: { spec: { type: 'string', pattern: /^[A-Za-z_][A-Za-z0-9_]*$/, patternMessage: 'token names an environment variable' } },
+  },
+};
+
 const FIELD_KINDS = ['password', 'card', 'iban', 'email', 'name'];
 
 const config = {
@@ -108,7 +121,7 @@ const config = {
     frames: { spec: { type: 'string', enum: ['own', 'all'] }, default: 'own' },
     fields: { spec: { type: 'object', fields: Object.fromEntries(FIELD_KINDS.map((k) => [k, { spec: { type: 'array', items: selector } }])) }, default: {} },
     consent: { spec: consent, default: 'accept' },
-    sites: { spec: { type: 'object', values: { type: 'object', fields: { deployMarker: { spec: deployMarker } } } }, default: {} },
+    sites: { spec: { type: 'object', values: { type: 'object', fields: { deployMarker: { spec: deployMarker }, source: { spec: source } } } }, default: {} },
     pages: { spec: { type: 'array', items: page, minItems: 1 }, required: true },
   },
 };
@@ -124,9 +137,18 @@ export function parseConfig(text, label) {
   let c;
   try {
     c = checkValue(raw, config, '');
-    for (const origin of Object.keys(c.sites)) {
+    for (const [origin, site] of Object.entries(c.sites)) {
+      const at = join('/sites', origin);
       const message = checkOrigin(origin);
-      if (message) throw new SchemaError(message, join('/sites', origin));
+      if (message) throw new SchemaError(message, at);
+      if (!site.source) continue;
+      // The source is checked at the commit the deploy names, which only a marker file can hold.
+      if (!site.deployMarker?.url) throw new SchemaError('a source needs a deployMarker {"url": …} whose file holds the deployed commit', `${at}/source`);
+      const prefixes = Object.keys(site.source.paths);
+      if (!prefixes.length) throw new SchemaError('paths needs at least one URL path', `${at}/source/paths`);
+      for (const prefix of prefixes) {
+        if (!/^\/(?:[^/]+\/)*$/.test(prefix) || sourcePath(prefix.slice(1))) throw new SchemaError('a path is a URL path that starts and ends with /', join(`${at}/source/paths`, prefix));
+      }
     }
     const names = new Set();
     c.pages.forEach((p, i) => {

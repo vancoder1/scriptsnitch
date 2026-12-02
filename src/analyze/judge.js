@@ -104,13 +104,15 @@ function siteContext({ site, approved, status, snapshot, now, pages, includeVisi
   // A marker taken out of the config is forgotten; entry tokens show deploys again.
   const markerSet = snapshot.sites?.[site]?.deployMarkerSet ?? currentMarker !== null;
   if (!markerSet) st.marker = null;
-  const evident = deployEvident({ previousEntrySlots: st.entrySlots, currentEntrySlots: current, previousMarker: st.marker, currentMarker, doubled });
+  const source = snapshot.sites?.[site]?.source ?? null;
+  // With a source set up, a marker change is a deploy only when it names a commit on the branch.
+  const evident = deployEvident({ previousEntrySlots: st.entrySlots, currentEntrySlots: current, previousMarker: st.marker, currentMarker, doubled }) && (!source || source.onBranch === true);
   const inherited = new Map();
   const changed = new Set();
   const seenNow = new Set();
   const today = isoDate(now);
   return {
-    site, section, own, st, run: status.run, snapshot, now, evident, pages, includeVisit, changed, seenNow,
+    site, section, own, st, run: status.run, snapshot, now, evident, source, pages, includeVisit, changed, seenNow,
     markSeen: (sectionName, e) => { const k = seenKeyOf(sectionName, e); seenNow.add(k); st.seen[k] = today; },
     entry: { previous: st.entrySlots, current },
     // Whether a file loaded directly by the page is the known entry file of its slot: the slot was

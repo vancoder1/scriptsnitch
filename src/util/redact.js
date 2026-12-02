@@ -6,14 +6,15 @@ const IDENTITY = /^(?:[0-9a-f]{64}|sha384-[A-Za-z0-9+/=]+)$/;
 const steps = (list) => (Array.isArray(list) ? list : []);
 
 // The values of every environment variable a page's steps or consent steps name (secret or TOTP
-// seed), longest first. Values shorter than six characters are left alone: they would redact
-// ordinary text such as dates.
+// seed) and of each source repository's token, longest first. Values shorter than six characters are
+// left alone: they would redact ordinary text such as dates.
 export function secretValues(config, env) {
   const names = new Set();
   for (const s of [...steps(config.consent), ...config.pages.flatMap((p) => [...steps(p.steps), ...steps(p.consent)])]) {
     if (s.secret) names.add(s.secret);
     if (s.totp) names.add(s.totp);
   }
+  for (const site of Object.values(config.sites ?? {})) if (site.source?.token) names.add(site.source.token);
   const values = [...names].map((n) => env[n]).filter((v) => typeof v === 'string' && v.length >= MIN_LENGTH);
   return [...new Set(values)].sort((a, b) => b.length - a.length || a.localeCompare(b));
 }

@@ -44,10 +44,10 @@ function demoFetch(url, init = {}) {
 
 const pageUrl = (path) => `${site.origin('shop.test')}${path}`;
 const config = (pages, profiles) => parseConfig(JSON.stringify({ profiles, pages: pages.map((p) => ({ name: p, url: pageUrl(p), ...(p === '/' ? {} : { sensitive: true }) })) }), 'config.json');
-async function runCheck(cfg, approved, state) {
+async function runCheck(cfg, approved, state, env = process.env) {
   const outDir = mkdtempSync(join(tmpdir(), 'ss-sc-'));
   dirs.push(outDir);
-  return check({ config: cfg, approved, outDir, executable, extraArgs: demoChromeArgs(site.port), fetchImpl: demoFetch, state });
+  return check({ config: cfg, approved, outDir, executable, extraArgs: demoChromeArgs(site.port), fetchImpl: demoFetch, state, env });
 }
 const kinds = (r) => r.report.findings.map((f) => `${f.kind}:${f.severity}`).sort();
 const describe = (r) => r.report.findings.map((f) => `${f.kind}:${f.severity} ${f.subject} — ${f.reasons[0]}`).join('\n');
@@ -127,6 +127,38 @@ attack('blob: worker → new-destination and probe-exfil High', 'blob-worker', [
 attack('mobile-only script → new-origin High on mobile', 'mobile-only', ['new-origin:high'], { profiles: ['desktop', 'mobile'] });
 attack('cloaked file → content-mismatch and cloaking High', 'cloaked', ['input-code:high', 'cloaking:high', 'content-mismatch:high', 'listener:high']);
 attack('page with a debugger; loop → still judged', 'debugger-loop', ['input-code:high', 'new-origin:high', 'new-inline:high']);
+
+// A site checked against its repository (design §8, "Source"): established on source-base, whose
+// deploy marker names the first commit, then run with the scenario.
+async function sourceScenario(name) {
+  const shop = site.origin('shop.test');
+  const cfg = parseConfig(JSON.stringify({
+    profiles: ['desktop'],
+    sites: { [shop]: { deployMarker: { url: `${shop}/deploy-version.txt` }, source: { repo: 'demo/shop', paths: { '/js/': 'public/js/' } } } },
+    pages: [{ name: '/login', url: pageUrl('/login'), sensitive: true }],
+  }), 'config.json');
+  const env = { GITHUB_API_URL: `${site.origin('github.test')}/api` };
+  await site.setScenario('source-base');
+  const first = await runCheck(cfg, emptyApproved(), emptyStatusState(), env);
+  const approved = applyProposals(emptyApproved(), shop, first.report.proposals.map((p) => ({ ...p, mode: 'routine' })));
+  await site.setScenario('source-base');
+  const second = await runCheck(cfg, approved, first.state, env);
+  assert.deepEqual(kinds(second), [], `source-base is clean once approved:\n${describe(second)}`);
+  await site.setScenario(name);
+  return runCheck(cfg, approved, second.state, env);
+}
+test('attack: own file edited and the deploy marker moved to the next commit → own-change High', async (t) => {
+  if (!site) return t.skip('no Chrome');
+  const r = await sourceScenario('source-tamper');
+  assert.deepEqual(kinds(r), ['own-change:high'], describe(r));
+  assert.match(r.report.findings[0].reasons[0], /differs from public\/js\/app\.js in demo\/shop at 2222222/);
+});
+test('quiet: a deploy whose files are the repository\'s at the commit the marker names', async (t) => {
+  if (!site) return t.skip('no Chrome');
+  const r = await sourceScenario('source-deploy');
+  assert.deepEqual(kinds(r), [], describe(r));
+  assert.deepEqual(r.report.info.filter((f) => f.kind === 'accepted').map((f) => f.reasons[0]), ['matches public/js/app.js in demo/shop at 2222222'], 'accepted by the repository, not by the marker');
+});
 
 quiet('a deploy that renames and adds chunks (Vite style)', 'vite-deploy', { pages: ['/', '/login'] });
 quiet('a deploy that renames and adds chunks (webpack style)', 'webpack-deploy', { base: 'webpack-base', pages: ['/', '/login'] });

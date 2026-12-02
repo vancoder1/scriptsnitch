@@ -366,6 +366,22 @@ a `deployMarker` set up, only the marker counts: anyone who can edit the HTML ca
 token. Sites without hashed file names or query versions show deploy evidence only through a
 `deployMarker`; the README says so.
 
+**Source.** Anyone who can write the server can write a marker file, so a marker alone cannot tell a
+deploy from an attacker who changed a file and the marker together. A site can name the repository it
+deploys from (`source`, section 13); its `deployMarker` is then a file holding the deployed commit.
+The collect job reads that commit, asks GitHub whether it is on the branch (`compare`: nothing ahead
+of the branch), and fetches, at that commit, each own file the pages loaded under the source paths,
+hashed as Chrome hands a script over (decoded as UTF-8, the byte-order mark dropped). A file under
+those paths is then judged by the repository alone, on every run: accepted when its hash is the
+repository's, and reported as `own-change` (High on a sensitive page, Medium elsewhere) when it
+differs, is not in the repository, or the commit is not on the branch, whether or not the marker
+changed and whether or not the hash was accepted before. When the check cannot run, a known hash stays
+quiet and a new one is reported as with no deploy evident (Medium on a sensitive page, Info
+elsewhere). A 404 from `compare` means "not on the branch" only when the branch itself can be read;
+otherwise the repository or token is wrong and the check cannot run. Inline scripts and own files
+outside the paths keep the deploy rules above, and with a source set up a marker change is deploy
+evidence only when its commit is on the branch.
+
 A `deploy` entry can approve a whole build folder (`https://shop.example/assets/*.{token}.js`). A new
 hashed file there is accepted when either its build token appears in the source of an accepted own
 script on the page (the build's own chunk map names it, which a dropped-in file cannot arrange without
@@ -554,6 +570,8 @@ repeats this):
   previous one in an entry slot (with a `deployMarker` set up, only when the marker changed), when a
   deploy is evident, or (in a build folder) when the chunk map names it; a content change at an unchanged hashed file name or own path-versioned URL is never
   accepted; a content change to an unversioned own file is accepted only when a deploy is evident.
+  With a `source`, an own file under its paths is accepted only when it matches the repository
+  (section 8).
   For inline scripts (`match: "inline"`, default on pages that are not sensitive): a new template is
   accepted when a deploy is evident. Refused on path-shared hosts.
 
@@ -892,7 +910,9 @@ accepted by trust or deploy evidence (Info), timing.
 `requireReasons` [true]; `frames` [`"own"`, or `"all"`]; `fields` [extra selectors per field kind];
 `sites` [none], per site origin: `deployMarker`, either `{"url": …}` (the SHA-256 of the response
 body) or `{"page": …, "selector": …, "attribute": …}` (an attribute's value, for example a build meta
-tag); and per page: `name`, `url`, `site` [the URL's origin], `sensitive` [false], `expect`, `steps`,
+tag), and `source`, `{"repo", "branch" [main], "paths", "token"}` (section 8; it needs a `{"url": …}`
+marker whose file holds the commit, and `paths` maps URL path prefixes to repository folders, `null`
+for a folder the deploy builds); and per page: `name`, `url`, `site` [the URL's origin], `sensitive` [false], `expect`, `steps`,
 `reveal`, `probe` [automatic], `settle` overrides.
 
 Also `consent` [`"accept"`] at the top level or per page.
@@ -1025,7 +1045,8 @@ so it shares the same issues and state.
   allowlisted environment and its sandbox on. Every job's environment still holds
   `ACTIONS_RUNTIME_TOKEN` (cache and artifact access); keeping it out of the browser process and
   keeping the sandbox on is what protects it, and the README says so. Step secrets are for low-value
-  test accounts and are documented as such.
+  test accounts and are documented as such. A `source` token sits beside them, documented as a
+  fine-grained token with read-only Contents access to one repository and redacted the same way.
 - `mode: check` runs the browser in the process that holds the write token; the README explains why
   the two-job split is the default and what `check` trades away.
 - The report job never executes anything from the snapshot. The snapshot carries a format version;
@@ -1130,6 +1151,8 @@ Releases: tag `vX.Y.Z`, GitHub release, move `v1`.
   country-code registries do not, and those domains are reported as unchecked.
 - GitHub turns off scheduled workflows in a public repository after 60 days without activity; the
   status issue's first line shows when the last run was.
+- With a `source`, files must be served as committed; a folder the deploy builds or rewrites is left
+  out of its paths. A run during a deploy can see the new marker beside old files.
 - It detects; it does not block. A compromised collect job could hide findings.
 - Supporting PCI DSS 6.4.3 and 11.6.1 evidence is not compliance; the assessor decides.
 

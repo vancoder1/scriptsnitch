@@ -88,3 +88,13 @@ test('the fake GitHub keeps issues, branches, contents and pull requests', async
   assert.equal(await gh.getPermission('stranger'), 'none');
   assert.ok(gh.calls.some((c) => c.name === 'createIssue'));
 });
+
+test('reads a file\'s raw bytes at a ref, and goes unauthenticated without a token', async () => {
+  const s = scripted([{ text: 'window.a=1;' }, { status: 404, json: { message: 'Not Found' } }]);
+  const gh = createGitHub({ repo: 'acme/shop', fetchImpl: s.fetchImpl, backoff: () => 0 });
+  assert.deepEqual(await gh.getRaw('public/js/my app.js', 'c'.repeat(40)), Buffer.from('window.a=1;'));
+  assert.equal(await gh.getRaw('public/js/gone.js', 'c'.repeat(40)), null);
+  assert.match(s.requests[0].url, /\/repos\/acme\/shop\/contents\/public\/js\/my%20app\.js\?ref=c{40}$/);
+  assert.equal(s.requests[0].headers.accept, 'application/vnd.github.raw');
+  assert.equal('authorization' in s.requests[0].headers, false);
+});

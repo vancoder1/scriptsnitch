@@ -102,3 +102,18 @@ test('needs at least one page', () => {
 test('plain http is refused for look-alike hosts', () => {
   for (const url of ['http://127x0x0x1/', 'http://shoptest/', 'http://1/', 'http://evil-localhost.example/']) assert.equal(pointerOf(() => parse({ pages: [{ name: 'x', url }] })), '/pages/0/url', url);
 });
+
+test('a source names the repository the site deploys from, and needs a deploy marker file that holds the commit', () => {
+  const marker = { url: 'https://shop.example/deploy-version.txt' };
+  const at = (source, site = { deployMarker: marker }) => parse({ ...minimal, sites: { 'https://shop.example': { ...site, source } } });
+  assert.deepEqual(at({ repo: 'acme/shop', paths: { '/': '', '/assets/build/': null }, token: 'SHOP_REPO_TOKEN' }).sites['https://shop.example'].source, { repo: 'acme/shop', branch: 'main', paths: { '/': '', '/assets/build/': null }, token: 'SHOP_REPO_TOKEN' });
+  const where = '/sites/https:~1~1shop.example/source';
+  assert.equal(pointerOf(() => at({ repo: 'acme/shop', paths: { '/': '' } }, {})), where);
+  assert.equal(pointerOf(() => at({ repo: 'acme/shop', paths: { '/': '' } }, { deployMarker: { page: '/', selector: 'meta[name=build]', attribute: 'content' } })), where, 'a page attribute cannot hold a commit to read');
+  assert.equal(pointerOf(() => at({ repo: 'acme', paths: { '/': '' } })), `${where}/repo`);
+  assert.equal(pointerOf(() => at({ repo: 'acme/shop' })), `${where}/paths`);
+  assert.equal(pointerOf(() => at({ repo: 'acme/shop', paths: {} })), `${where}/paths`);
+  assert.equal(pointerOf(() => at({ repo: 'acme/shop', paths: { '/': '' }, token: 'not-a-name' })), `${where}/token`);
+  for (const prefix of ['js/', '/js', '/../', '//']) assert.equal(pointerOf(() => at({ repo: 'acme/shop', paths: { [prefix]: '' } })), `${where}/paths/${prefix.replace(/\//g, '~1')}`, prefix);
+  for (const folder of ['/public/', 'public', '../', 'a//']) assert.equal(pointerOf(() => at({ repo: 'acme/shop', paths: { '/': folder } })), `${where}/paths/~1`, folder);
+});

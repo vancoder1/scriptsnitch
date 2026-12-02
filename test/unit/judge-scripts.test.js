@@ -4,6 +4,7 @@ import { judge } from '../../src/analyze/judge.js';
 import { findingKey } from '../../src/analyze/keys.js';
 import { SITE, H, ext, inline, visit, snapshot, entry, approved, config, state } from '../helpers/snapshots.js';
 import { ownKey } from '../../src/state.js';
+import { fileIdentity } from '../../src/analyze/urls.js';
 
 const run = (snap, appr, st = state()) => judge({ snapshot: snap, approved: appr, config: config(snap.pages.map((p) => ({ path: p.path, sensitive: p.sensitive }))), state: st, now: Date.UTC(2026, 10, 24) });
 const kinds = (r) => r.findings.map((f) => `${f.kind}:${f.severity}`).sort();
@@ -382,4 +383,69 @@ test('a new query version of a file the page loads directly is a replacement: wi
   assert.deepEqual(kinds(deployed), [], 'the marker changed: a deploy');
   assert.deepEqual(deployed.info.map((f) => f.kind), ['accepted']);
   assert.deepEqual(kinds(at(null)), [], 'without a marker, the new version is itself the deploy');
+});
+
+// A site whose own files are checked against its repository (design §8, "Source").
+const GEN = `${SITE}/js/general.js`;
+const sourceAt = (files, extra = {}) => ({ repo: 'shop/site', branch: 'main', paths: { '/js/': 'public/js/', '/js/built/': null }, commit: 'a'.repeat(40), onBranch: true, error: null, files, ...extra });
+const sourceState = (known = [H('v1')]) => { const s = state(); s.sites[SITE] = { entrySlots: {}, marker: 'm1', ownHashes: Object.fromEntries(known.length ? [[ownKey(fileIdentity(GEN)), known.map((h) => h.slice(0, 24))]] : []), inline: {}, deployTokens: [], seen: {}, domains: {}, domainCheck: null }; return s; };
+const genEntry = approved({ scripts: [entry({ id: 'gen', match: GEN, trust: 'deploy', pages: ['**', '/login'] })] });
+function sourced(served, source, { marker = 'm2', path = '/login', scripts = [ext(GEN, { hash: served })] } = {}) {
+  const snap = one(path, { scripts }, { sensitive: path === '/login' });
+  snap.sites[SITE] = { deployMarker: marker, deployMarkerSet: true, source };
+  return snap;
+}
+
+test('with a source set up, an own file is accepted when it matches the repository and reported when it does not, whatever the marker says', () => {
+  const match = run(sourced(H('v2'), sourceAt({ '/js/general.js': H('v2') })), genEntry, sourceState());
+  assert.deepEqual(kinds(match), []);
+  assert.deepEqual(match.info.map((f) => f.reasons[0]), ['matches public/js/general.js in shop/site at aaaaaaa']);
+  assert.deepEqual(kinds(run(sourced(H('v2'), sourceAt({ '/js/general.js': H('v2') }), { marker: 'm1' }), genEntry, sourceState())), [], 'no deploy needed');
+
+  // The edit a deploy marker alone let through: the marker changed, the file is not the repository's.
+  const edited = run(sourced(H('skim'), sourceAt({ '/js/general.js': H('v2') })), genEntry, sourceState());
+  assert.deepEqual(kinds(edited), ['own-change:high']);
+  assert.equal(edited.findings[0].reasons[0], 'your own file differs from public/js/general.js in shop/site at aaaaaaa');
+  assert.deepEqual(kinds(run(sourced(H('skim'), sourceAt({ '/js/general.js': H('v2') }), { path: '/' }), genEntry, sourceState())), ['own-change:medium'], 'Medium on a page that is not sensitive');
+  const dropped = run(sourced(H('skim'), sourceAt({ '/js/general.js': null })), genEntry, sourceState());
+  assert.deepEqual(kinds(dropped), ['own-change:high']);
+  assert.match(dropped.findings[0].reasons[0], /is not in shop\/site at aaaaaaa/);
+  assert.deepEqual(kinds(run(sourced(H('skim'), sourceAt({ '/js/general.js': H('v2') })), genEntry, edited.state)), ['own-change:high'], 'reported again on the next run');
+});
+
+test('with a source set up, a known own file is reported while it differs from the repository', () => {
+  assert.deepEqual(kinds(run(sourced(H('v1'), sourceAt({ '/js/general.js': H('v2') }), { marker: 'm1' }), genEntry, sourceState())), ['own-change:high']);
+});
+
+test('when the repository cannot be checked, a known own file stays quiet and a new or changed one is reported as with no deploy', () => {
+  for (const source of [sourceAt({}, { commit: null, onBranch: null, error: 'the deploy marker could not be read' }), sourceAt({}, { onBranch: null, error: 'could not compare' }), sourceAt({}, { error: '1 of 1 files could not be read' })]) {
+    assert.deepEqual(kinds(run(sourced(H('v1'), source), genEntry, sourceState())), [], source.error);
+    const changed = run(sourced(H('v2'), source), genEntry, sourceState());
+    assert.deepEqual(kinds(changed), ['own-change:medium'], source.error);
+    assert.equal(changed.findings[0].reasons[0], `your own file is new or changed, and could not be checked against shop/site: ${source.error}`);
+    assert.deepEqual(changed.info, [], 'not remembered: the marker changed, but the file was not checked');
+  }
+});
+
+test('with a source set up, a deploy marker naming a commit off the branch accepts nothing', () => {
+  const off = sourceAt({}, { onBranch: false });
+  const r = run(sourced(H('v1'), off), genEntry, sourceState());
+  assert.deepEqual(kinds(r), ['own-change:high']);
+  assert.equal(r.findings[0].reasons[0], 'the deploy marker names aaaaaaa, which is not on main of shop/site');
+  // Inline scripts cannot be checked against a repository; their deploy needs the marker on the branch.
+  const appr = approved({ scripts: [entry({ id: 'inline', match: 'inline', trust: 'deploy', template: [H('t1')], pages: ['**', '/login'] })] });
+  const page = (source) => sourced(null, source, { scripts: [inline(H('t2'))] });
+  assert.deepEqual(kinds(run(page(off), appr, sourceState([]))), ['new-inline:high']);
+  assert.deepEqual(kinds(run(page(sourceAt({})), appr, sourceState([]))), [], 'the marker names a commit on the branch: a deploy');
+});
+
+test('with a source set up, own files outside its paths keep the deploy rules', () => {
+  for (const url of [`${SITE}/assets/app.js`, `${SITE}/js/built/app.js`]) {
+    const appr = approved({ scripts: [entry({ id: 'app', match: url, trust: 'deploy', pages: ['**', '/login'] })] });
+    const st = sourceState([]);
+    st.sites[SITE].ownHashes[ownKey(fileIdentity(url))] = H('v1').slice(0, 24);
+    const at = (marker) => run(sourced(null, sourceAt({}), { marker, scripts: [ext(url, { hash: H('v2') })] }), appr, st);
+    assert.deepEqual(kinds(at('m2')), [], `${url}: the marker changed, on the branch: a deploy`);
+    assert.deepEqual(kinds(at('m1')), ['own-change:medium'], `${url}: no deploy`);
+  }
 });

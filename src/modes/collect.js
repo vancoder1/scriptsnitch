@@ -9,6 +9,7 @@ import { inconclusiveReason } from '../capture/inconclusive.js';
 import { createEvidenceStore } from '../capture/evidence.js';
 import { secretValues, redactDeep } from '../util/redact.js';
 import { crossCheck } from '../capture/crosscheck.js';
+import { readSource } from '../capture/source.js';
 import { navigate, querySelector } from '../capture/steps.js';
 import { ChromeExitedError } from '../chrome/cdp.js';
 import { siteSection } from '../config/approved.js';
@@ -61,6 +62,13 @@ function maskVisit(visit, volatile) {
 const LENGTH_BOOST = 37;
 
 const scriptKey = (s) => s.ref.url ?? s.ref.template ?? `code:${s.creator?.url ?? s.creator?.template ?? 'unknown'}`;
+
+// The URL paths of the files on a site's own origin that its pages loaded.
+const loadedPaths = (pages, origin) => pages.filter((p) => p.site === origin)
+  .flatMap((p) => Object.values(p.profiles)).filter((r) => r?.conclusive)
+  .flatMap((r) => r.visits).filter((v) => v.conclusive && v.role !== 'drill')
+  .flatMap((v) => v.scripts).filter((s) => s.kind === 'external' && s.ref.url && originOf(s.ref.url) === origin)
+  .map((s) => new URL(s.ref.url).pathname);
 
 export async function collect({ config, approved, outDir, executable, allowNoSandbox = false, drill = false, env = process.env, now = Date.now, extraArgs = [], random = Math.random, fetchImpl = fetch, onBrowser = () => {} }) {
   mkdirSync(outDir, { recursive: true });
@@ -183,12 +191,22 @@ export async function collect({ config, approved, outDir, executable, allowNoSan
     return { conclusive: true, reason: null, viewport: pair[0].viewport ?? { width: 1, height: 1 }, visits };
   }
 
+  // The marker's value, which the state compares, and for a {url} marker the file's text, which may
+  // name the deployed commit.
   async function readDeployMarker(origin, marker) {
+    if (!marker.url) return { value: await readPageMarker(origin, marker), text: null };
     try {
-      if (marker.url) {
-        const res = await fetchImpl(marker.url, { signal: AbortSignal.timeout(15000) });
-        return res.ok ? sha256Hex(Buffer.from(await res.arrayBuffer())) : null;
-      }
+      const res = await fetchImpl(marker.url, { signal: AbortSignal.timeout(15000) });
+      if (!res.ok) return { value: null, text: null };
+      const bytes = Buffer.from(await res.arrayBuffer());
+      return { value: sha256Hex(bytes), text: bytes.toString('utf8') };
+    } catch {
+      return { value: null, text: null };
+    }
+  }
+
+  async function readPageMarker(origin, marker) {
+    try {
       const ctx = await browser.newContext();
       try {
         const s = await ctx.newPage();
@@ -215,9 +233,11 @@ export async function collect({ config, approved, outDir, executable, allowNoSan
     }));
     const sites = {};
     for (const origin of new Set(config.pages.map((p) => p.site))) {
-      const marker = config.sites[origin]?.deployMarker;
+      const { deployMarker: marker, source } = config.sites[origin] ?? {};
+      const read = marker ? await readDeployMarker(origin, marker) : { value: null, text: null };
       // Whether a marker is set up at all: a value that could not be read is not a marker taken away.
-      sites[origin] = { deployMarker: marker ? await readDeployMarker(origin, marker) : null, deployMarkerSet: Boolean(marker) };
+      sites[origin] = { deployMarker: read.value, deployMarkerSet: Boolean(marker) };
+      if (source) sites[origin].source = await readSource({ source, markerText: read.text, pathnames: loadedPaths(pages, origin), env, fetchImpl });
     }
     const checks = await crossCheck([...crossItems.values()], { fetchImpl });
     const snapshot = {

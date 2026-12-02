@@ -131,6 +131,12 @@ a week. A page that could not be checked (an error page, a bot challenge, a time
   marker counts as a deploy, since anyone who can edit the HTML can change an entry token. A content
   change at an *unchanged* hashed file name is never accepted, because that is what a tampered file
   looks like.
+- **Your own files can be checked against your repository.** With a `source` set up for a site, each
+  own file under its paths must have the bytes that file has in your repository at the commit your
+  deploy marker names, and that commit must be on your branch. A deploy alone then accepts none of
+  these files: a file edited on the server is reported, High on a sensitive page, even when the marker
+  was changed too, and a real deploy needs no approval. Inline scripts cannot be checked this way;
+  their deploys still follow the marker, which then counts only when it names a commit on the branch.
 - **Behaviour is checked on every visit, even for approved scripts.** A new place a script sends data,
   a new listener on a card field, code running while a password is typed, runtime code creation, a
   jump in obfuscation, or a new host name in its code is reported even when the file itself is
@@ -298,7 +304,7 @@ this table.
 | `frames` | `"own"` tracks only your own iframes' scripts and requests, `"all"` every iframe's ["own"] |
 | `fields` | Extra CSS selectors per field kind, for fields scriptsnitch does not recognise |
 | `consent` | `"accept"`, `"ignore"`, or steps of your own ["accept"] |
-| `sites` | Per site origin: `deployMarker`, `{"url": …}` (the hash of a file your deploy changes) or `{"page": …, "selector": …, "attribute": …}` |
+| `sites` | Per site origin: `deployMarker`, `{"url": …}` (the hash of a file your deploy changes) or `{"page": …, "selector": …, "attribute": …}`; `source`, the repository your own files must match (below) |
 
 **`expect`** tells a real page from an error page: `{"selector": "#checkout-form"}` or `{"text": …}`.
 Without it, a page counts as loaded once one of its approved own scripts loaded. `validate` warns about
@@ -320,6 +326,21 @@ inconclusive.
 
 A **selector** is CSS, or XPath when it starts with `/` or `(`, which finds an element by its text when
 it has no id or stable class.
+
+**`source`** checks a site's own files against the repository it deploys from:
+`"source": {"repo": "owner/name", "branch": "main", "paths": {"/": ""}, "token": "SHOP_REPO_TOKEN"}`
+[branch `main`]. It needs a `deployMarker` `{"url": …}` whose file holds the deployed commit, for
+example from a deploy step that runs `git rev-parse HEAD > deploy-version.txt` before uploading.
+`paths` maps URL path prefixes to repository folders (`""` for the root, `"public/"` for a folder); the
+longest prefix decides, and `null` leaves out a folder your deploy builds instead of copying, such as
+`"/assets/build/": null`. `token` names a `step-secrets` variable holding a fine-grained token with
+read-only Contents access to that one repository; like the step secrets, it reaches only the collect
+step and is redacted. Without `token` the repository is read unauthenticated, as a public one can be.
+On GitHub Enterprise Server, the runner's `GITHUB_API_URL` says where the API is.
+
+When the check cannot run (the marker cannot be read or holds no commit, GitHub does not answer, the
+token is missing), a file seen before stays quiet and a new or changed one is reported as with no
+deploy, Medium on a sensitive page; the finding says why.
 
 ### Action inputs
 
@@ -378,6 +399,10 @@ Common options: `--config`, `--out`, `--chrome`.
   status issue's first line says when the last run was.
 - Sites without hashed file names show deploys only through a `deployMarker`; without one, every
   change to an own file on a sensitive page is reported.
+- With a `source`, a file must be served as committed. One your deploy changes (minifies, fills in,
+  stores in Git LFS, converts line endings) never matches: leave its folder out of `paths`. A run that
+  lands during a deploy can see the new marker beside old files and report them once. Up to 200 own
+  files per site are checked in a run; for the rest the check counts as unable to run.
 - In a version folder (Magento's `/static/version…/`) every file shares the version, so a script first
   loaded between deploys is reported as a new build file; the next deploy, or approving it, settles it.
 - The CLI's `check` is stateless: no deploy history and no cross-run confirmation.

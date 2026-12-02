@@ -38,3 +38,8 @@ test('hashes are never redacted, so a secret cannot corrupt an identity', () => 
   assert.deepEqual(redactDeep({ contentHash: hash, sri: 'sha384-ab12cd34xyz', note: 'x ab12cd34 y' }, ['ab12cd34']), { contentHash: hash, sri: 'sha384-ab12cd34xyz', note: 'x [redacted] y' });
   assert.deepEqual(secretValues(config, { SHOP_USER: '20261', SHOP_TOTP: 'JBSWY3DPEHPK3PXP' }), ['JBSWY3DPEHPK3PXP'], 'values under six characters are left alone');
 });
+
+test('a source repository\'s token is redacted with the step secrets', () => {
+  const c = parseConfig(JSON.stringify({ sites: { 'https://shop.example': { deployMarker: { url: 'https://shop.example/v.txt' }, source: { repo: 'acme/shop', paths: { '/': '' }, token: 'SHOP_REPO_TOKEN' } } }, pages: [{ name: 'Home', url: 'https://shop.example/' }] }), 'config.json');
+  assert.deepEqual(secretValues(c, { SHOP_REPO_TOKEN: 'github_pat_11ABC' }), ['github_pat_11ABC']);
+});

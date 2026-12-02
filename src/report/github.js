@@ -16,15 +16,16 @@ export class HttpError extends Error {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const enc = (path) => path.split('/').map(encodeURIComponent).join('/');
 
+// Without a token the calls go unauthenticated: enough to read a public repository.
 export function createGitHub({ token, repo, apiUrl = 'https://api.github.com', fetchImpl = fetch, backoff = (attempt) => 2 ** attempt * 1000, timeoutMs = 60000 }) {
   const headers = {
-    authorization: `Bearer ${token}`,
+    ...(token ? { authorization: `Bearer ${token}` } : {}),
     accept: 'application/vnd.github+json',
     'user-agent': `scriptsnitch/${VERSION} (+https://github.com/vancoder1/scriptsnitch)`,
     'x-github-api-version': '2026-03-10',
   };
 
-  async function request(method, path, { body, raw = false, absolute = false } = {}) {
+  async function request(method, path, { body, raw = false, absolute = false, accept } = {}) {
     const url = absolute ? path : `${apiUrl}${path}`;
     // Only reads are retried: a write that timed out or failed may have gone through (design §3).
     const retries = method === 'GET' ? 2 : 0;
@@ -33,7 +34,7 @@ export function createGitHub({ token, repo, apiUrl = 'https://api.github.com', f
       if (attempt > 0) await sleep(backoff(attempt));
       let res;
       try {
-        res = await fetchImpl(url, { method, headers: { ...headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
+        res = await fetchImpl(url, { method, headers: { ...headers, ...(accept ? { accept } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
       } catch (err) {
         lastError = err;
         continue;
@@ -99,6 +100,8 @@ export function createGitHub({ token, repo, apiUrl = 'https://api.github.com', f
       const r = await orNull(repoCall('GET', `/contents/${enc(path)}?${query({ ref })}`));
       return r ? { text: Buffer.from(r.content ?? '', 'base64').toString('utf8'), sha: r.sha } : null;
     },
+    // A file's bytes at a ref, as committed; null when the ref has no such file.
+    getRaw: (path, ref) => orNull(repoCall('GET', `/contents/${enc(path)}?${query({ ref })}`, { raw: true, accept: 'application/vnd.github.raw' })),
     putContent: (path, { text, sha, branch, message }) => repoCall('PUT', `/contents/${enc(path)}`, { body: { message, content: Buffer.from(text, 'utf8').toString('base64'), branch, ...(sha ? { sha } : {}) } }),
     listPulls: ({ head, state = 'open' } = {}) => paginate(`/pulls?${query({ head: head && !head.includes(':') ? `${repo.split('/')[0]}:${head}` : head, state })}`),
     createPull: ({ title, head, base, body }) => repoCall('POST', '/pulls', { body: { title, head, base, body } }),

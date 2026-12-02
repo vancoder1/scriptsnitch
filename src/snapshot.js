@@ -1,6 +1,7 @@
 // The snapshot the collect job writes and the report job reads (design §6). The report job validates
 // it strictly: a malformed snapshot is a failed run, never a clean one.
 import { checkValue, SchemaError } from './config/schema.js';
+import { COMMIT } from './analyze/source.js';
 
 export const SNAPSHOT_FORMAT = 1;
 
@@ -55,6 +56,17 @@ const visit = {
   },
 };
 
+// What the site's source repository holds at the deployed commit (design §8, "Source").
+const source = {
+  type: 'object',
+  fields: {
+    repo: req(str), branch: req(str), paths: req({ type: 'object', values: nullable(str) }),
+    commit: req(nullable({ type: 'string', pattern: COMMIT, patternMessage: 'expected a commit SHA' })),
+    onBranch: req(nullable(bool)), error: req(nullable(str)),
+    files: req({ type: 'object', values: nullable(hex64) }),
+  },
+};
+
 const profile = {
   type: 'object',
   fields: { conclusive: req(bool), reason: req(nullable(str)), viewport: req({ type: 'object', fields: { width: req(int(1)), height: req(int(1)) } }), visits: req({ type: 'array', items: visit }) },
@@ -66,7 +78,7 @@ const spec = {
     format: req(int(1)),
     tool: req(str),
     run: req({ type: 'object', fields: { startedAt: req(str), finishedAt: req(str), chrome: req(str), drill: req(bool) } }),
-    sites: opt({ type: 'object', values: { type: 'object', fields: { deployMarker: req(nullable(str)), deployMarkerSet: opt(bool, false) } } }, {}),
+    sites: opt({ type: 'object', values: { type: 'object', fields: { deployMarker: req(nullable(str)), deployMarkerSet: opt(bool, false), source: opt(nullable(source), null) } } }, {}),
     pages: req({ type: 'array', items: { type: 'object', fields: {
       name: req(str), site: req(str), path: req(str), url: req(str), sensitive: req(bool),
       profiles: req({ type: 'object', fields: { desktop: opt(profile), mobile: opt(profile) } }),

@@ -21,7 +21,7 @@ async function readLimited(res, limit) {
 // Chrome hands over a text response decoded (the byte-order mark dropped, the charset applied), and
 // its content hash is of that text in UTF-8. The direct download is decoded the same way, so a file
 // with a BOM or another charset is not taken for a cloaked one.
-function asChromeSees(bytes, contentType) {
+export function asChromeSees(bytes, contentType) {
   const charset = /charset=["']?([^;"'\s]+)/i.exec(contentType)?.[1] ?? 'utf-8';
   let decoder;
   try { decoder = new TextDecoder(charset); } catch { decoder = new TextDecoder('utf-8'); }

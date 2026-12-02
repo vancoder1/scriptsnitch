@@ -111,6 +111,10 @@ export function createFakeGitHub(initial = {}) {
       const text = sha ? trees[sha][path] : undefined;
       return text === undefined ? null : { text, sha: hash(`blob ${text}`) };
     },
+    async getRaw(path, ref = 'main') {
+      const found = await api.getContent(path, ref);
+      return found ? Buffer.from(found.text, 'utf8') : null;
+    },
     async putContent(path, { text, sha, branch, message }) {
       const ref = `heads/${branch}`;
       const head = state.refs[ref];

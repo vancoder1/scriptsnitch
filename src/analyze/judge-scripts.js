@@ -82,6 +82,20 @@ function judgeOwnFile(ctx, page, base, url, cls, obs, covering) {
     return;
   }
   if (prev) return;
+  // A new version in the query of a file the page loads directly (app.js?v=2 where it loaded
+  // app.js?v=1) is a replacement, as a new entry bundle is: accepted only with a deploy evident.
+  const qSlot = slotOf(url, cls);
+  if (cls.kind === 'floating' && cls.queryVersion && !obs.creator && ctx.entry.previous?.[qSlot] !== undefined && ctx.entry.previous[qSlot] !== cls.queryVersion) {
+    if (ctx.evident) {
+      ctx.acceptByDeploy(`content:${url}|${hash}`);
+      remember(st, k, hash);
+      ctx.add({ ...base, kind: 'accepted', subject: url, severity: 'info', reasons: ['a new version came with a deploy'] });
+    } else {
+      ctx.reportedSlots.add(qSlot);
+      ctx.add({ ...base, kind: 'own-change', subject: url, page: page.sensitive ? page.path : '*', severity: page.sensitive ? 'medium' : 'info', reasons: ['a new version of your own file, with no deploy evident'], evidence: [hash], data });
+    }
+    return;
+  }
   if (cls.kind === 'hashed' && /\{token\}|\*/.test(deployEntry.match)) {
     const slot = slotOf(url, cls);
     const entrySlot = slot in ctx.entry.current;

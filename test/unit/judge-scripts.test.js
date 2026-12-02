@@ -363,3 +363,23 @@ test('with a deploy marker set up, a replaced entry bundle needs the marker to c
   assert.deepEqual(at('v1'), ['build-file:high'], 'the marker did not change: no deploy');
   assert.deepEqual(at('v2'), [], 'the marker changed: a deploy');
 });
+
+test('a new query version of a file the page loads directly is a replacement: with a deploy marker set up, it needs the marker to change', () => {
+  const appr = approved({ scripts: [entry({ id: 'gen', match: `${SITE}/js/general.js`, trust: 'deploy', pages: ['**', '/login'] })] });
+  const slot = `${SITE}/js/general.js?v={version}`;
+  const st = (marker) => { const s = state(); s.sites[SITE] = { entrySlots: { [slot]: '1' }, marker, ownHashes: { [ownKey(`${SITE}/js/general.js?{version}=1`)]: H('v1').slice(0, 12) }, inline: {}, deployTokens: [], seen: {}, domains: {}, domainCheck: null }; return s; };
+  const at = (marker, before = st(marker === null ? null : 'm1')) => {
+    const snap = one('/login', { scripts: [ext(`${SITE}/js/general.js?v=2`, { hash: H('v2') })] }, { sensitive: true });
+    snap.sites[SITE] = { deployMarker: marker, deployMarkerSet: marker !== null };
+    return run(snap, appr, before);
+  };
+  const quiet = at('m1');
+  assert.deepEqual(kinds(quiet), ['own-change:medium'], 'the marker did not change: no deploy');
+  assert.match(quiet.findings[0].reasons[0], /new version/);
+  assert.equal(quiet.state.sites[SITE].entrySlots[slot], '1', 'the slot keeps its known version');
+  assert.deepEqual(kinds(at('m1', quiet.state)), ['own-change:medium'], 'reported again on the next run, not taken for known');
+  const deployed = at('m2');
+  assert.deepEqual(kinds(deployed), [], 'the marker changed: a deploy');
+  assert.deepEqual(deployed.info.map((f) => f.kind), ['accepted']);
+  assert.deepEqual(kinds(at(null)), [], 'without a marker, the new version is itself the deploy');
+});

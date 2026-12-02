@@ -551,8 +551,8 @@ repeats this):
   path-shared hosts.
 - `deploy`: own files and inline scripts, authorized through the site's own release process. For an
   external slot: a new build token, path version or query version is accepted when it replaces the
-  previous one in an entry slot, when a deploy is evident, or (in a build folder) when the chunk map
-  names it; a content change at an unchanged hashed file name or own path-versioned URL is never
+  previous one in an entry slot (with a `deployMarker` set up, only when the marker changed), when a
+  deploy is evident, or (in a build folder) when the chunk map names it; a content change at an unchanged hashed file name or own path-versioned URL is never
   accepted; a content change to an unversioned own file is accepted only when a deploy is evident.
   For inline scripts (`match: "inline"`, default on pages that are not sensitive): a new template is
   accepted when a deploy is evident. Refused on path-shared hosts.
@@ -1291,7 +1291,8 @@ From the release review:
 - **Build folders (section 8).** A reported build file's entry slot is not remembered, so it is reported
   again; a new file in a version folder needs a first run, a deploy or a known entry slot. A slot that
   one visit loads with two tokens is no deploy evidence and only its previous token is known there;
-  with a `deployMarker` set up, a replaced entry bundle needs the marker to change. A `deployMarker`
+  with a `deployMarker` set up, a replaced entry bundle needs the marker to change, and so does a new
+  query version of an own file the page loads directly (`app.js?v=2` after `app.js?v=1`). A `deployMarker`
   taken out of the config is forgotten.
 - **Frames that go (section 7).** What a removed frame did stays labelled as its frame's: the context
   keeps gone sessions and every frame's address for labelling, and sends commands to live ones only.

@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.2.0
+
+A deploy marker is a file on the server, so whoever can change an own file there can change the marker
+with it.
+
+- **Own files checked against your repository.** A site's new `source` names the repository it
+  deploys from; its `deployMarker` file then holds the deployed commit. Each run checks the commit is
+  on the branch and accepts an own file under the source's `paths` only when its bytes are that file's
+  at that commit, whatever the marker or earlier runs say. A file that differs, is not in the
+  repository, or comes with a commit off the branch is reported, High on a sensitive page. Inline
+  scripts cannot be checked this way: they keep the marker, which with a `source` counts only when it
+  names a commit on the branch. `token` names a step secret holding a read-only token for that one
+  repository.
+- **A new query version needs a deploy.** With a deploy marker set up, an own file the page loads
+  under a new query version (`app.js?v=2` where it loaded `app.js?v=1`) was taken as a new file and
+  kept, whatever its content. It is now judged as a replacement: accepted when a deploy is evident,
+  otherwise reported (Medium on a sensitive page) until a deploy or an approval.
+
+Upgrading: nothing changes until you add a `source`. Its token reaches the collect job through the
+reusable workflow's `step-secrets`.
+
 ## 1.1.0
 
 What the first run on a real site, three sign-in pages, showed.

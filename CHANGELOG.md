@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.2.1
+
+What the first month on three real sign-in pages showed.
+
+- **A source check that cannot run says so.** With a `source` set up but its deploy marker unreadable
+  or its token expired, changed content is Medium at most, and nothing outside such a finding said the
+  check was off. The status issue and the job summary now name the reason on every run, and the status
+  issue gets a comment after three runs in a row and when the check is back.
+- **Build hashes that are all digits.** About one hex hash in a hundred has no letter
+  (`39371.7082718093.js`), so an approved `*.{token}.js` did not cover it and a routine release raised
+  a High. A `deploy` entry now covers it, and the file is accepted when the build's chunk map names it or
+  a deploy is evident, as other new build files are.
+- **Percent-escaped file names.** A file dropped in the build folder under a name such as
+  `evil.%33f2a1c9b.js` matched `*.{token}.js` but was not recognised as a build file, so it was kept
+  with no finding. It is now judged as one: High on a sensitive page.
+- **Example domains.** `example.com`, `example.net` and `example.org` in a script's code are no longer
+  reported as new host names: they are reserved, so nobody can register them.
+
+Upgrading: nothing to change. An all-digit file that is still open as `new-own-script` is either accepted
+or reported once more as `build-file`.
+
 ## 1.2.0
 
 A deploy marker is a file on the server, so whoever can change an own file there can change the marker

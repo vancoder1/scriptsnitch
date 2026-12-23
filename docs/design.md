@@ -200,7 +200,8 @@ quick start uses the two-job split.
   last accepted content hash of each own unversioned script and the accepted inline templates of each
   page (short hash prefixes), and the build tokens accepted through deploy evidence since the last
   deploy; per approved entry, the last run it was seen (for stale approvals); per checked domain, its
-  registrar, registration date and expiry, and the date of the last domain check; a run log (date,
+  registrar, registration date and expiry, and the date of the last domain check; how many runs in a row
+  a `source` check could not run; a run log (date,
   conclusive pages, High and Medium counts, drill result) for the evidence pack; and, per finding key,
   the runs in which a not-yet-confirmed Medium finding was seen (the last 7). If the marker nears
   GitHub's size limit, the oldest sightings are dropped first, then the oldest run-log lines (the
@@ -388,6 +389,13 @@ script on the page (the build's own chunk map names it, which a dropped-in file 
 changing that script, itself a finding), or a deploy is evident in the run. Tokens accepted through
 deploy evidence are remembered until the next deploy (section 6), so a lazily loaded chunk is not
 reported again on a later run.
+
+A hex hash has no letter about once in a hundred names (`39371.7082718093.js`). Digits alone may also be
+an account number, a date or a timestamp, so such a name stays floating, keeps its whole address as its
+slot and is no deploy evidence. A `deploy` entry's `{token}` still covers it, in a file name after a
+dot, and it is then judged as a new build file: the build must name it, as a whole quoted string
+(`39371:"7082718093"`), or a deploy must be evident. So is any other file that only a `{token}` pattern
+approves and whose token the classifier cannot read, such as one written with percent-escapes.
 
 **Learning what varies.** Visits A and B of the same page and profile are compared before anything is
 judged, to find *literal values inside an identity* that change per visit (query values, as above).
@@ -691,7 +699,7 @@ clean as the site is today.
   a hostname with a top-level domain from the vendored IANA list. Never property names or other code.
   A hostname is not new when it belongs to the script's own origin, an own origin, an approved
   destination, any approved script's `behavior.hosts` for the site, or a short built-in list of
-  namespace and documentation hosts (`www.w3.org`, `schema.org`, `react.dev` and similar).
+  namespace and documentation hosts (`www.w3.org`, `schema.org`, `react.dev` and similar) and the reserved example domains (`example.com`).
 - *Obfuscation* is a cheap score (escape-sequence density, long high-entropy strings,
   `eval`/`atob`/`fromCharCode` per KB) mapped to the bands `plain`, `minified` and `packed`. `data:`
   URLs and decodable images, fonts and WebAssembly are left out, and minification alone never reaches
@@ -801,8 +809,8 @@ path. Rules:
 **Status issue.** One issue `scriptsnitch status`, kept open and rewritten each run. Its first line
 says "Last run <time>. If this is more than two days old, scriptsnitch has stopped running." Then:
 pages and profiles checked, inconclusive pages, pages where the probe only typed, last conclusive run
-per page and profile, run time. It comments when a page has been inconclusive for three runs or
-recovers. Its marker holds the cross-run state (section 6).
+per page and profile, a `source` check that could not run, run time. It comments when a page has been
+inconclusive, or a source check could not run, for three runs, and when either recovers. Its marker holds the cross-run state (section 6).
 
 **Approval pull requests.** One branch per site, `scriptsnitch/approve-<site>`, with one pull request
 that edits `approved.json`. Only open High and Medium findings lead to proposals; Info never does.

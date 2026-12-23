@@ -10,7 +10,7 @@ Lists scriptsnitch reads at run time. Each says where it comes from and when it 
 | `shared-hosts.json` | Hosts that serve anyone's files. `path`: tenants differ by path (jsDelivr, unpkg). `host`: each tenant gets a host name (`*.netlify.app`). | Hand-maintained | 2026-11-24 |
 | `account-keys.json` | Services that serve every customer from one host and tell accounts apart by a key in the query (`param`) or the path (`regex`, first group). | Hand-maintained from each service's documentation | 2026-11-24 |
 | `framework-globals.json` | Globals that frameworks fill with page data (`__NEXT_DATA__`, `__NUXT__`), whose inline scripts are data, not code. | Hand-maintained | 2026-11-24 |
-| `namespace-hosts.json` | Hosts that appear in code as XML namespaces or documentation links and are never contacted. | Hand-maintained | 2026-11-24 |
+| `namespace-hosts.json` | Hosts that appear in code as XML namespaces or documentation links and are never contacted, and the example domains, which are reserved so nobody can register them. | Hand-maintained | 2026-12-22 |
 | `challenges.json` | Signs of a bot challenge or queue page, which make a visit inconclusive. | Hand-maintained | 2026-11-24 |
 | `consent-managers.json` | Cookie-consent managers and their "accept all" control. | Each vendor's documentation | 2026-11-24 |
 

@@ -90,13 +90,15 @@ function judgeOwnFile(ctx, page, base, url, cls, obs, covering) {
   const prev = ctx.ownBaseline.has(k);
   const deployEntry = covering.find((e) => e.trust === 'deploy');
   if (covering.some((e) => e.sha256?.includes(hash))) { remember(st, k, hash); return; }
-  const immutable = cls.kind === 'hashed' || cls.kind === 'versioned';
+  // Covered only as a build file whose hash is all digits (coveringScripts).
+  const digits = !covering.some((e) => matchUrl(e.match, url));
+  const immutable = cls.kind === 'hashed' || cls.kind === 'versioned' || digits;
   const data = { url, hash, page: page.path, sensitive: page.sensitive, slot: slotOf(url, cls), entryId: deployEntry.id };
   const verdict = verifyFile(ctx.source, ctx.site, url, hash);
   if (verdict) { judgeVerified(ctx, page, base, url, cls, hash, k, verdict, data); return; }
   if (prev && !knownIn(knownHashes(st, k), hash)) {
     if (immutable) {
-      ctx.add({ ...base, kind: 'in-place-change', subject: url, severity: 'high', reasons: [cls.kind === 'hashed' ? 'the content changed at a file name that carries a build token' : `the content of version ${cls.version} changed in place`], evidence: [hash], data });
+      ctx.add({ ...base, kind: 'in-place-change', subject: url, severity: 'high', reasons: [cls.kind !== 'versioned' ? 'the content changed at a file name that carries a build token' : `the content of version ${cls.version} changed in place`], evidence: [hash], data });
     } else if (ctx.evident) {
       ctx.acceptByDeploy(`content:${url}|${hash}`);
       remember(st, k, hash);
@@ -110,7 +112,7 @@ function judgeOwnFile(ctx, page, base, url, cls, obs, covering) {
   // A new version in the query of a file the page loads directly (app.js?v=2 where it loaded
   // app.js?v=1) is a replacement, as a new entry bundle is: accepted only with a deploy evident.
   const qSlot = slotOf(url, cls);
-  if (cls.kind === 'floating' && cls.queryVersion && !obs.creator && ctx.entry.previous?.[qSlot] !== undefined && ctx.entry.previous[qSlot] !== cls.queryVersion) {
+  if (cls.kind === 'floating' && !digits && cls.queryVersion && !obs.creator && ctx.entry.previous?.[qSlot] !== undefined && ctx.entry.previous[qSlot] !== cls.queryVersion) {
     if (ctx.evident) {
       ctx.acceptByDeploy(`content:${url}|${hash}`);
       remember(st, k, hash);
@@ -121,16 +123,16 @@ function judgeOwnFile(ctx, page, base, url, cls, obs, covering) {
     }
     return;
   }
-  if (cls.kind === 'hashed' && /\{token\}|\*/.test(deployEntry.match)) {
+  if (digits || (cls.kind === 'hashed' && /\{token\}|\*/.test(deployEntry.match))) {
     const slot = slotOf(url, cls);
     const entrySlot = slot in ctx.entry.current;
     // Loaded directly by the page as its slot's known entry file (see knownEntry in judge.js).
-    const known = !obs.creator && ctx.knownEntry(slot, cls.token);
+    const known = !obs.creator && (digits ? !ctx.entry.previous : ctx.knownEntry(slot, cls.token));
     const referenced = (obs.referencedBy ?? []).some((u) => trustedReferencer(ctx, u));
     if (known || buildFileAccepted({ token: cls.token, referenced, evident: ctx.evident, deployTokens: st.deployTokens })) {
       if (!known) ctx.acceptByDeploy(`content:${url}|${hash}`);
       remember(st, k, hash);
-      if (ctx.evident && !referenced && !st.deployTokens.includes(cls.token)) st.deployTokens.push(cls.token);
+      if (cls.token && ctx.evident && !referenced && !st.deployTokens.includes(cls.token)) st.deployTokens.push(cls.token);
       return;
     }
     if (entrySlot) ctx.reportedSlots.add(slot);
@@ -169,7 +171,7 @@ function judgeExternal(ctx, page, profile, url, observations, visits) {
   const check = snapshot.crossCheck.find((c) => c.url === url);
   const data = { url, slot, hash: obs.ref.contentHash, hashes, sri: check?.sri ?? obs.sri, origin, page: page.path, sensitive: page.sensitive, own: isOwn, kind: cls.kind, creator: obs.creator?.url ?? null };
 
-  const covering = coveringScripts({ url, template: null }, section, page.path, page.sensitive);
+  const covering = coveringScripts({ url, template: null }, section, page.path, page.sensitive, own);
   // A file that legitimately differs by browser is approved with origin trust (design §10).
   if (check?.directHash && check.directHash !== check.chromeHash && !covering.some((e) => e.trust === 'origin')) {
     ctx.add({ ...base, kind: 'cloaking', subject: url, severity: 'high', reasons: ['Chrome received different bytes than a direct download of the same file'], evidence: [check.chromeHash], data });
@@ -200,7 +202,7 @@ function judgeExternal(ctx, page, profile, url, observations, visits) {
   // Nothing inherits onto a host that serves anyone's files (cloud storage, tenant subdomains), even
   // one the loader's company runs: a stolen tag-manager login loading from a bucket is the classic case.
   if (obs.creator?.url && !sharedHostKind(hostOf(url))) {
-    const loaders = coveringScripts({ url: obs.creator.url, template: null }, section, page.path, page.sensitive).filter((e) => e.trust === 'origin');
+    const loaders = coveringScripts({ url: obs.creator.url, template: null }, section, page.path, page.sensitive, own).filter((e) => e.trust === 'origin');
     const creatorVendor = vendorOf(hostOf(obs.creator.url));
     // Across hosts, a cloud company's name is no guarantee (it covers buckets, ad creatives and web
     // apps): only the hosts listed as its own code count.

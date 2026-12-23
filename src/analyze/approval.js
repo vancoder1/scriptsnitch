@@ -2,17 +2,22 @@
 // confirmation visits, evidence and cross-checks) and the report job's judging.
 import { matchUrl, parseDestinationPattern, coversPage } from '../config/patterns.js';
 import { accountKeyParams } from './hosts.js';
+import { classifyUrl } from './urls.js';
 
 const originOf = (url) => { try { return new URL(url).origin; } catch { return null; } };
 
-// The approved script entries that cover a script observation, whatever their trust.
-export function coveringScripts(ref, site, path, sensitive) {
-  return site.scripts.filter((e) => {
+// The approved script entries that cover a script observation, whatever their trust. An own file that
+// none covers may be a build file whose hash came out all digits (isDigitToken).
+export function coveringScripts(ref, site, path, sensitive, own) {
+  const covering = (digitToken) => site.scripts.filter((e) => {
     if (!coversPage(e.pages, path, sensitive)) return false;
     if (ref.template) return e.match === 'inline' && (e.trust !== 'exact' || e.template?.includes(ref.template));
     if (!ref.url || e.match === 'inline') return false;
-    return matchUrl(e.match, ref.url, { accountKeyParams: accountKeyParams(ref.url) });
+    return matchUrl(e.match, ref.url, { accountKeyParams: accountKeyParams(ref.url), digitToken: digitToken && e.trust === 'deploy' });
   });
+  const entries = covering(false);
+  if (entries.length || !ref.url || !own.has(originOf(ref.url)) || classifyUrl(ref.url).kind !== 'floating') return entries;
+  return covering(true);
 }
 
 // True when an exact entry approves exactly this content, so no evidence or cross-check is needed.

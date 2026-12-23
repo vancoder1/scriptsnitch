@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { collect } from '../../src/modes/collect.js';
 import { parseConfig } from '../../src/config/config.js';
-import { emptyApproved } from '../../src/config/approved.js';
+import { emptyApproved, parseApproved } from '../../src/config/approved.js';
 import { validateSnapshot } from '../../src/snapshot.js';
 import { startDemoSite } from '../fixtures/site/server.js';
 import { demoChromeArgs } from '../helpers/browser.js';
 import { requireChrome } from '../helpers/chrome.js';
+import { entry } from '../helpers/snapshots.js';
 
 let site;
 let executable;
@@ -137,6 +138,16 @@ test('lists the own scripts that name a hashed own file', async (t) => {
   const scripts = snap.pages[0].profiles.desktop.visits[0].scripts;
   assert.deepEqual(scripts.find((s) => s.ref.url?.endsWith('/chunk-Dq9Wn3Lp.js')).referencedBy.map((u) => new URL(u).pathname), ['/assets/index-B7kQ0aRz.js']);
   assert.deepEqual(scripts.find((s) => s.ref.url?.endsWith('/index-B7kQ0aRz.js')).referencedBy, []);
+});
+
+test('a page whose own scripts have all-digit hashes is conclusive, and the build names its chunk', async (t) => {
+  if (!executable) return t.skip('no Chrome');
+  await site.setScenario('digit-hashes');
+  const origin = site.origin('shop.test');
+  const appr = parseApproved(JSON.stringify({ version: 1, sites: { [origin]: { scripts: [entry({ id: 'app', match: `${origin}/assets/*.{token}.js`, trust: 'deploy' })] } } }), 'approved.json');
+  const { visits, conclusive } = (await run(config([home()], { profiles: ['desktop'] }), { approved: appr })).pages[0].profiles.desktop;
+  assert.equal(conclusive, true, visits[0].reason);
+  assert.deepEqual(visits[0].scripts.find((s) => s.ref.url?.endsWith('/39371.7082718093.js')).referencedBy, [`${origin}/assets/main.10203040.js`]);
 });
 
 test('step secrets are redacted from the snapshot by value', async (t) => {

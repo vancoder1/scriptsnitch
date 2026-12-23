@@ -63,6 +63,8 @@ test('property names and dotted words are not hostnames', () => {
 
 test('namespace and documentation hosts are ignored', () => {
   assert.equal(isIgnoredHost('www.w3.org'), true);
+  assert.equal(isIgnoredHost('example.com'), true, 'reserved: nobody can register it');
+  assert.equal(isIgnoredHost('example.com.evil.test'), false);
   assert.deepEqual(extractHostnames('el = document.createElementNS("http://www.w3.org/2000/svg", "svg")'), []);
   assert.deepEqual(extractHostnames(code('react-min.js')), []);
 });

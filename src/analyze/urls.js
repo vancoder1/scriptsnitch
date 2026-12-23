@@ -1,4 +1,5 @@
 // Script URL identity (design §8 "URL kinds" and "Slots").
+import { decodeUnreserved } from '../util/url.js';
 import { accountKeyParams } from './hosts.js';
 
 const QUERY_VERSION_PARAMS = ['ver', 'v', 'version', '_v', 'rev'];
@@ -31,6 +32,22 @@ function tokenInFilename(filename) {
   return null;
 }
 
+// A hex hash has no letter about once in a hundred names: 39371.7082718093.js. Digits alone may also be
+// an account number, a date or a timestamp, so classifyUrl leaves such a name floating and its slot
+// whole. Only a deploy entry's {token} reads the digits as a hash, for an own file nothing else covers
+// (coveringScripts), and the judge then accepts the file only when the build names it or with a deploy.
+export const isDigitToken = (s) => /^\d{8,40}$/.test(s);
+
+// What a script's source holds when it names this file's build token. Digits must be a whole quoted
+// string, as in a chunk map: a number elsewhere in the code names no file.
+export function tokenMentions(url) {
+  const { token } = classifyUrl(url);
+  if (token) return [token];
+  const parts = decodeUnreserved(URL.parse(url)?.pathname.split('/').pop() ?? '').replace(/\.[mc]?js$/i, '').split('.');
+  const digits = parts.slice(1).findLast(isDigitToken);
+  return digits ? [`"${digits}"`, `'${digits}'`] : [];
+}
+
 // A build id as a whole directory, in the layouts that use one: Next.js /_next/static/<buildId>/.
 // (Directories are not tested with isBuildToken in general: third-party paths are full of ids.)
 const NEXT_BUILD = /\/_next\/static\/([A-Za-z0-9_-]{8,64})\//;
@@ -39,6 +56,8 @@ function tokenInDirectory(pathname) {
   const m = NEXT_BUILD.exec(pathname);
   return m && !NEXT_FOLDERS.has(m[1]) ? m[1] : null;
 }
+
+const tokenIn = (pathname) => tokenInFilename(pathname.split('/').pop()) ?? tokenInDirectory(pathname);
 
 const VERSION_PATTERNS = [
   /@(\d+\.\d+(?:\.\d+)*(?:-[0-9A-Za-z.]+)?)(?=\/|$)/, // npm CDNs: lib@3.7.1/
@@ -70,12 +89,13 @@ export function classifyUrl(url) {
   // URLs come from the page; one that does not parse has no token or version to find.
   const u = URL.parse(url);
   if (!u) return { kind: 'floating' };
-  const filename = u.pathname.split('/').pop() || '';
+  // As the server reads it, and as an approved pattern does: evil.%33f2a1c9b.js is evil.3f2a1c9b.js.
+  const pathname = decodeUnreserved(u.pathname);
   const qv = queryVersion(u.searchParams);
   const extra = qv ? { queryVersion: qv.value } : {};
-  const token = tokenInFilename(filename) ?? tokenInDirectory(u.pathname);
+  const token = tokenIn(pathname);
   if (token) return { kind: 'hashed', token, ...extra };
-  const pv = pathVersion(u.pathname);
+  const pv = pathVersion(pathname);
   if (pv) return { kind: 'versioned', version: pv.version, ...extra };
   return { kind: 'floating', ...extra };
 }
@@ -102,9 +122,11 @@ export function slotOf(url, classification = classifyUrl(url)) {
   if (!u) return url;
   let path = u.pathname;
   if (classification.kind === 'hashed') {
+    if (tokenIn(path) !== classification.token) path = decodeUnreserved(path);
     const at = path.lastIndexOf(classification.token);
     path = `${path.slice(0, at)}{token}${path.slice(at + classification.token.length)}`;
   } else if (classification.kind === 'versioned') {
+    if (!pathVersion(path)) path = decodeUnreserved(path);
     const pv = pathVersion(path);
     path = `${path.slice(0, pv.index)}{version}${path.slice(pv.index + pv.version.length)}`;
   }

@@ -6,7 +6,8 @@
 //     sites: { [site]: { entrySlots: { [slot]: token }, marker, ownHashes: { [ownKey(url)]: short },
 //                        inline: { [path]: short[] }, deployTokens: [token], seen: { [entryId]: run },
 //                        domains: { [domain]: { registrar, registered, expires } }, domainCheck,
-//                        domainFindings: [the last domain check's findings, repeated until the next] } },
+//                        domainFindings: [the last domain check's findings, repeated until the next],
+//                        sourceLost: runs in a row the source check could not run, absent when it ran } },
 //     sightings: { [findingKey]: [run, ...] },
 //     log: [[isoDate, conclusivePages, high, medium, drill]] }
 //

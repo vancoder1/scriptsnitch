@@ -14,9 +14,8 @@ import { navigate, querySelector } from '../capture/steps.js';
 import { ChromeExitedError } from '../chrome/cdp.js';
 import { siteSection } from '../config/approved.js';
 import { ownOrigins } from '../analyze/hosts.js';
-import { classifyUrl, findVolatileParams, maskParams } from '../analyze/urls.js';
+import { classifyUrl, tokenMentions, findVolatileParams, maskParams } from '../analyze/urls.js';
 import { coveringScripts, coveringDestinations, exactlyApproved, approvedOwnEntries, originOf } from '../analyze/approval.js';
-import { matchUrl } from '../config/patterns.js';
 import { probeValues, growthFields } from '../analyze/probe-match.js';
 import { sha256Hex } from '../util/hash.js';
 import { validateSnapshot, SNAPSHOT_FORMAT } from '../snapshot.js';
@@ -114,7 +113,7 @@ export async function collect({ config, approved, outDir, executable, allowNoSan
       const reason = inconclusiveReason(v, page, {
         own,
         hasApprovedOwn: ownEntries.length > 0,
-        isApprovedOwn: (s) => Boolean(s.ref.url) && ownEntries.some((e) => matchUrl(e.match, s.ref.url)),
+        isApprovedOwn: (s) => coveringScripts(s.ref, section, page.path, page.sensitive, own).some((e) => ownEntries.includes(e)),
       });
       if (reason) { v.conclusive = false; v.reason = reason; }
       return v;
@@ -134,7 +133,7 @@ export async function collect({ config, approved, outDir, executable, allowNoSan
 
     // One more visit when something not covered by the approved file was seen in only one visit.
     const unapprovedKeys = (v) => new Set([
-      ...v.scripts.filter((s) => coveringScripts(s.ref, section, page.path, page.sensitive).length === 0).map(scriptKey),
+      ...v.scripts.filter((s) => coveringScripts(s.ref, section, page.path, page.sensitive, own).length === 0).map(scriptKey),
       ...v.destinations.filter((d) => coveringDestinations(d.url, d.method, section, page.path, page.sensitive).length === 0).map((d) => `dest:${originOf(d.url)}`),
     ]);
     const [ka, kb] = pair.map(unapprovedKeys);
@@ -175,8 +174,8 @@ export async function collect({ config, approved, outDir, executable, allowNoSan
       const ownSources = [...(v.sources?.values() ?? [])].filter((x) => x.url && own.has(originOf(x.url)));
       for (const s of v.scripts) {
         if (s.kind === 'external' && s.ref.url && own.has(originOf(s.ref.url))) {
-          const token = classifyUrl(s.ref.url).token;
-          if (token) s.referencedBy = [...new Set(ownSources.filter((x) => x.url !== s.ref.url && x.source.includes(token)).map((x) => x.url))];
+          const mentions = tokenMentions(s.ref.url);
+          if (mentions.length) s.referencedBy = [...new Set(ownSources.filter((x) => x.url !== s.ref.url && mentions.some((m) => x.source.includes(m))).map((x) => x.url))];
         }
       }
       for (const s of v.scripts) {

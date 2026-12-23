@@ -110,3 +110,14 @@ test('a whole-segment {token} takes any build id the classifier takes, whatever 
   assert.equal(matchUrl('https://s.example/_next/static/{token}/_buildManifest.js', 'https://s.example/_next/static/chunks/_buildManifest.js'), false, 'too short to be a build id');
   assert.equal(matchUrl('https://s.example/assets/*-{token}.js', 'https://s.example/assets/index-abcdefgh.js'), false, 'in a file name the token still has to look random');
 });
+
+test('{token} takes an all-digit hash only when asked, in a file name, after a dot', () => {
+  const at = (pattern, url) => matchUrl(pattern, url, { digitToken: true });
+  const chunk = 'https://shop.example/static/js/async/39371.7082718093.js';
+  assert.equal(at('https://shop.example/static/js/async/*.{token}.js', chunk), true);
+  assert.equal(at('https://shop.example/static/**/*.{token}.js', chunk), true);
+  assert.equal(matchUrl('https://shop.example/static/js/async/*.{token}.js', chunk), false, 'an entry that is not deploy trust does not ask');
+  assert.equal(at('https://shop.example/{token}.js', 'https://shop.example/12345678.js'), false);
+  assert.equal(at('https://shop.example/*-{token}.js', 'https://shop.example/banners-12345678.js'), false);
+  assert.equal(at('https://shop.example/v.{token}/a.js', 'https://shop.example/v.12345678/a.js'), false);
+});

@@ -164,7 +164,8 @@ a week. A page that could not be checked (an error page, a bot challenge, a time
 - **Closing the issue mutes what is in it**; something new reopens it. The issue closes itself when
   nothing unapproved is live.
 - **One status issue** says when the last run was (if that is more than two days old, scriptsnitch has
-  stopped running), which pages were checked, and holds the cross-run state.
+  stopped running), which pages were checked and any `source` check that could not run, and holds the
+  cross-run state. It comments when either has failed three runs in a row.
 
 See [an example site issue](docs/example-issue.md) and [the approval pull request](docs/example-pr.md)
 that came with it, both written by a real run against the demo site's tag-manager skimmer.

@@ -1,7 +1,7 @@
 // The status issue (design §12): one issue, `scriptsnitch status`, kept open and rewritten each run.
 // Its first visible line says when the last run was, so a stopped schedule is noticed; its marker
-// holds the cross-run state (§6). It comments when a page has been inconclusive for three runs or
-// recovers, and when the fire drill result changes.
+// holds the cross-run state (§6). It comments when a page has been inconclusive, or a source check
+// could not run, for three runs or recovers, and when the fire drill result changes.
 import { readMarker, writeMarker, fitStatusState } from './markers.js';
 import { emptyStatusState } from '../state.js';
 import { md, code, cellCode } from './text.js';
@@ -65,6 +65,12 @@ function comments({ previous, state, run }) {
   }
   if (stuck.length) out.push(['These pages have been inconclusive for three runs in a row, so nothing on them is being checked:', ...stuck, '', 'A bot challenge or a changed page usually causes this; see the README section on inconclusive pages.'].join('\n'));
   if (recovered.length) out.push(['These pages are conclusive again:', ...recovered].join('\n'));
+  for (const s of run.sources ?? []) {
+    const before = previous.sites[s.site]?.sourceLost ?? 0;
+    const after = state.sites[s.site]?.sourceLost ?? 0;
+    if (before < ALERT_STREAK && after >= ALERT_STREAK) out.push(`The own files of ${md(s.site)} have not all been checked against ${md(s.repo)} for three runs in a row: ${md(s.error)}. A change to the content alone of a file that was not checked is Medium at most.`);
+    if (before >= ALERT_STREAK && after === 0) out.push(`The own files of ${md(s.site)} are checked against their repository again.`);
+  }
   if (run.drill && run.drill.result !== lastDrill(previous.log)) {
     out.push(run.drill.result === 'pass'
       ? 'Fire drill passed: scriptsnitch raised every finding the test skimmer should cause.'

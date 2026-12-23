@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.2.1
+
+What the first month on three real sign-in pages showed.
+
+- **A source check that cannot run says so.** With a `source` set up but its deploy marker unreadable
+  or its token expired, changed content is Medium at most, and nothing outside such a finding said the
+  check was off. The status issue and the job summary now name the reason on every run, and the status
+  issue gets a comment after three runs in a row and when the check is back.
+- **Build hashes that are all digits.** About one hex hash in a hundred has no letter
+  (`39371.7082718093.js`), so an approved `*.{token}.js` did not cover it and a routine release raised
+  a High. A `deploy` entry now covers it when it is your own file and no other entry covers it, and the
+  file is accepted when the build's chunk map names it or a deploy is evident, as other new build files
+  are.
+- **Percent-escaped file names.** A file dropped in the build folder under a name such as
+  `evil.%33f2a1c9b.js` matched `*.{token}.js` but was not recognised as a build file, so it was kept
+  with no finding. The token is now looked for in the address as the server reads it, so the file is judged as
+  `evil.3f2a1c9b.js` is.
+- **Example domains.** `example.com`, `example.net` and `example.org` in a script's code are no longer
+  reported as new host names: they are reserved, so nobody can register them.
+
+Upgrading: nothing to change in your files. A file with an escaped name that an earlier version already
+kept is known and is not reported now: look for a `%` in the script addresses of your last run's
+`snapshot.json`. An all-digit file still open as `new-own-script` that a `deploy` entry now covers is
+either accepted or reported once more, as `build-file`.
+
 ## 1.2.0
 
 A deploy marker is a file on the server, so whoever can change an own file there can change the marker

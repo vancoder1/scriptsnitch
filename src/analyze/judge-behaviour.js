@@ -45,7 +45,7 @@ function approvalsFor(ctx, ref, page) {
 ${ref.url ?? ref.template}`;
   let entries = ctx.approvals.get(key);
   if (!entries) {
-    const covering = coveringScripts(ref, ctx.section, page.path, page.sensitive);
+    const covering = coveringScripts(ref, ctx.section, page.path, page.sensitive, ctx.own);
     entries = covering.length ? covering : (ref.url && ctx.inherited(page.path, ref.url)) || [];
     ctx.approvals.set(key, entries);
   }

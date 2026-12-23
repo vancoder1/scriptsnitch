@@ -392,10 +392,11 @@ reported again on a later run.
 
 A hex hash has no letter about once in a hundred names (`39371.7082718093.js`). Digits alone may also be
 an account number, a date or a timestamp, so such a name stays floating, keeps its whole address as its
-slot and is no deploy evidence. A `deploy` entry's `{token}` still covers it, in a file name after a
-dot, and it is then judged as a new build file: the build must name it, as a whole quoted string
-(`39371:"7082718093"`), or a deploy must be evident. So is any other file that only a `{token}` pattern
-approves and whose token the classifier cannot read, such as one written with percent-escapes.
+slot and is no deploy evidence. A `deploy` entry's `{token}` covers it, in a file name after a dot, only
+for an own file that no other entry covers and that is in no version or build-id folder. It is then
+judged as a new build file: the build must name it, as a whole quoted string (`39371:"7082718093"`), or
+a deploy must be evident. An address is classified as the server reads it, so percent-escapes
+(`evil.%33f2a1c9b.js`) do not hide a token.
 
 **Learning what varies.** Visits A and B of the same page and profile are compared before anything is
 judged, to find *literal values inside an identity* that change per visit (query values, as above).

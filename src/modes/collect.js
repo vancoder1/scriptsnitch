@@ -134,7 +134,7 @@ export async function collect({ config, approved, outDir, executable, allowNoSan
 
     // One more visit when something not covered by the approved file was seen in only one visit.
     const unapprovedKeys = (v) => new Set([
-      ...v.scripts.filter((s) => coveringScripts(s.ref, section, page.path, page.sensitive).length === 0).map(scriptKey),
+      ...v.scripts.filter((s) => coveringScripts(s.ref, section, page.path, page.sensitive, own).length === 0).map(scriptKey),
       ...v.destinations.filter((d) => coveringDestinations(d.url, d.method, section, page.path, page.sensitive).length === 0).map((d) => `dest:${originOf(d.url)}`),
     ]);
     const [ka, kb] = pair.map(unapprovedKeys);

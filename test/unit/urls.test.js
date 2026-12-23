@@ -137,3 +137,11 @@ test('an all-digit name stays floating, with its slot whole; only its mention in
   assert.deepEqual(tokenMentions('https://shop.example/12345678.js'), [], 'a whole name of digits');
   assert.deepEqual(tokenMentions('https://shop.example/js/app.js'), []);
 });
+
+test('percent-escapes do not hide a build token or a version; a floating name keeps its slot', () => {
+  const at = (path) => { const url = `https://shop.example${path}`; const c = classifyUrl(url); return [c.kind, slotOf(url)]; };
+  assert.deepEqual(at('/js/evil.%33f2a1c9b.js'), ['hashed', 'https://shop.example/js/evil.{token}.js']);
+  assert.deepEqual(at('/js/lib-1%2E2.3.js'), ['versioned', 'https://shop.example/js/lib-{version}.js']);
+  assert.deepEqual(at('/%7Euser/main.3f2a1c9b.js'), ['hashed', 'https://shop.example/%7Euser/main.{token}.js']);
+  assert.deepEqual(at('/%7Euser/app.js'), ['floating', 'https://shop.example/%7Euser/app.js']);
+});

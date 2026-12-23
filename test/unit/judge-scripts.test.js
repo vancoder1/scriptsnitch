@@ -470,3 +470,42 @@ test('a file whose build token the classifier cannot read is accepted only as a 
     assert.deepEqual(kinds(at([ext(index), file({ hash: H('edited') })], named.state)), ['in-place-change:high'], `${name}: edited in place`);
   }
 });
+
+test('an all-digit name is a build file only as a last resort: the site\'s own, and covered by nothing else', () => {
+  const index = `${SITE}/js/index.3f2a1c9b.js`;
+  const build = entry({ id: 'app', match: `${SITE}/js/*.{token}.js`, trust: 'deploy', pages: ['/checkout'] });
+  const next = (scripts, entries, previous = [ext(index)]) => {
+    const appr = approved({ scripts: [build, ...entries] });
+    return kinds(run(one('/checkout', { scripts }, { sensitive: true }), appr, run(one('/checkout', { scripts: previous }, { sensitive: true }), appr).state));
+  };
+  const chunk = `${SITE}/js/39371.7082718093.js`;
+  const named = { creator: index, referencedBy: [index] };
+  assert.deepEqual(next([ext(index), ext(chunk, { ...named, hash: H('edited') })], [entry({ id: 'pin', match: chunk, trust: 'exact', sha256: [H('good')], pages: ['/checkout'] })]), ['content-mismatch:high'], 'a file pinned by its hash');
+  assert.deepEqual(next([ext(index), ext(chunk, { creator: index })], [entry({ id: 'all', match: `${SITE}/js/**`, trust: 'origin', pages: ['/checkout'] })]), [], 'a file an origin entry covers');
+  const tag = 'https://cdn.vendor.example/tag';
+  assert.deepEqual(next([ext(index), ext(`${tag}.66666666.js`)], [entry({ id: 'tag', match: `${tag}.{token}.js`, trust: 'deploy', pages: ['/checkout'] }), entry({ id: 'mine', match: `${tag}.10000001.js`, trust: 'origin', pages: ['/checkout'] })]), ['new-slot:medium'], 'another account at a vendor');
+  assert.deepEqual(next([ext(index), ext(`${SITE}/v1.2.3/main.12345678.js`, named)], [entry({ id: 'v', match: `${SITE}/v1.2.3/main.{token}.js`, trust: 'deploy', pages: ['/checkout'] })]), ['new-own-script:high'], 'a version folder');
+  const old = `${SITE}/_next/static/abcDEF123456/_buildManifest.js`;
+  const now = `${SITE}/_next/static/xyzUVW987654/_buildManifest.js`;
+  const nextJs = entry({ id: 'next', match: `${SITE}/_next/static/**/*.{token}.js`, trust: 'deploy', pages: ['/checkout'] });
+  const manifest = entry({ id: 'manifest', match: `${SITE}/_next/static/{token}/_buildManifest.js`, trust: 'deploy', pages: ['/checkout'] });
+  assert.deepEqual(next([ext(now), ext(now.replace('_buildManifest', 'evil.12345678'))], [nextJs, manifest], [ext(old)]), ['new-own-script:high'], 'a Next.js build id folder, with a deploy');
+});
+
+test('a name written with percent-escapes is judged as the file it names, in any build folder', () => {
+  const index = `${SITE}/_next/static/chunks/main.3f2a1c9b.js`;
+  const appr = approved({ scripts: [entry({ id: 'app', match: `${SITE}/_next/static/**/*.{token}.js`, trust: 'deploy', pages: ['/checkout'] }), entry({ id: 'manifest', match: `${SITE}/_next/static/{token}/_buildManifest.js`, trust: 'deploy', pages: ['/checkout'] })] });
+  const first = run(one('/checkout', { scripts: [ext(index)] }, { sensitive: true }), appr);
+  for (const path of ['chunks/evil.%34f2a1c9b.js', 'abcDEF123456/evil.%34f2a1c9b.js', '%45vil12345vil/_buildManifest.js']) {
+    assert.deepEqual(kinds(run(one('/checkout', { scripts: [ext(index), ext(`${SITE}/_next/static/${path}`, { creator: index })] }, { sensitive: true }), appr, first.state)), ['build-file:high'], path);
+  }
+});
+
+test('a token after an underscore or a tilde keeps its file an ordinary one', () => {
+  const at = (name) => ext(`${SITE}/js/${name}.js`);
+  for (const [a, b] of [['checkout_3f2a1c9b', 'checkout_9e8d7c6b'], ['bundle~3f2a1c9b', 'bundle~9e8d7c6b']]) {
+    const appr = approved({ scripts: [entry({ id: 'app', match: `${SITE}/js/${a.slice(0, -8)}{token}.js`, trust: 'deploy', pages: ['/checkout'] })] });
+    const first = run(one('/checkout', { scripts: [at(a)] }, { sensitive: true }), appr);
+    assert.deepEqual(kinds(run(one('/checkout', { scripts: [at(b)] }, { sensitive: true }), appr, first.state)), [], b);
+  }
+});

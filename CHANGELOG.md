@@ -15,7 +15,7 @@ What the first month on three real sign-in pages showed.
   are.
 - **Percent-escaped file names.** A file dropped in the build folder under a name such as
   `evil.%33f2a1c9b.js` matched `*.{token}.js` but was not recognised as a build file, so it was kept
-  with no finding. An address is now read as the server reads it, so the file is judged as
+  with no finding. The token is now looked for in the address as the server reads it, so the file is judged as
   `evil.3f2a1c9b.js` is.
 - **Example domains.** `example.com`, `example.net` and `example.org` in a script's code are no longer
   reported as new host names: they are reserved, so nobody can register them.

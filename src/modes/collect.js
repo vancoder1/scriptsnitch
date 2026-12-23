@@ -16,7 +16,6 @@ import { siteSection } from '../config/approved.js';
 import { ownOrigins } from '../analyze/hosts.js';
 import { classifyUrl, tokenMentions, findVolatileParams, maskParams } from '../analyze/urls.js';
 import { coveringScripts, coveringDestinations, exactlyApproved, approvedOwnEntries, originOf } from '../analyze/approval.js';
-import { matchUrl } from '../config/patterns.js';
 import { probeValues, growthFields } from '../analyze/probe-match.js';
 import { sha256Hex } from '../util/hash.js';
 import { validateSnapshot, SNAPSHOT_FORMAT } from '../snapshot.js';
@@ -114,7 +113,7 @@ export async function collect({ config, approved, outDir, executable, allowNoSan
       const reason = inconclusiveReason(v, page, {
         own,
         hasApprovedOwn: ownEntries.length > 0,
-        isApprovedOwn: (s) => Boolean(s.ref.url) && ownEntries.some((e) => matchUrl(e.match, s.ref.url)),
+        isApprovedOwn: (s) => coveringScripts(s.ref, section, page.path, page.sensitive, own).some((e) => ownEntries.includes(e)),
       });
       if (reason) { v.conclusive = false; v.reason = reason; }
       return v;

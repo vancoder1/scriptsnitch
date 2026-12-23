@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isBuildToken, classifyUrl, slotOf, findVolatileParams, maskParams } from '../../src/analyze/urls.js';
+import { isBuildToken, classifyUrl, slotOf, findVolatileParams, maskParams, tokenMentions } from '../../src/analyze/urls.js';
 
 const buildNames = readFileSync(new URL('../fixtures/build-names.txt', import.meta.url), 'utf8')
   .split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
@@ -124,4 +124,16 @@ test('build ids in directories: Next.js and Magento', () => {
   const magento = 'https://shop.example/static/version1700000000/frontend/Magento/luma/en_US/requirejs/require.js';
   assert.deepEqual(classifyUrl(magento), { kind: 'versioned', version: '1700000000' });
   assert.equal(slotOf(magento), 'https://shop.example/static/version{version}/frontend/Magento/luma/en_US/requirejs/require.js');
+});
+
+test('an all-digit name stays floating, with its slot whole; only its mention in a chunk map can be looked for', () => {
+  const url = 'https://shop.example/static/js/async/39371.7082718093.js';
+  assert.equal(classifyUrl(url).kind, 'floating');
+  assert.equal(slotOf(url), url);
+  const [quoted] = tokenMentions(url);
+  assert.ok('{39371:"7082718093",39395:"a9d3"}'.includes(quoted));
+  assert.ok(!'x=7082718093;y="17082718093"'.includes(quoted), 'a number names no file');
+  assert.deepEqual(tokenMentions('https://shop.example/js/main.3f2a1c9b.js'), ['3f2a1c9b']);
+  assert.deepEqual(tokenMentions('https://shop.example/12345678.js'), [], 'a whole name of digits');
+  assert.deepEqual(tokenMentions('https://shop.example/js/app.js'), []);
 });

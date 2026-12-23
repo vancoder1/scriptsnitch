@@ -14,7 +14,7 @@ import { navigate, querySelector } from '../capture/steps.js';
 import { ChromeExitedError } from '../chrome/cdp.js';
 import { siteSection } from '../config/approved.js';
 import { ownOrigins } from '../analyze/hosts.js';
-import { classifyUrl, findVolatileParams, maskParams } from '../analyze/urls.js';
+import { classifyUrl, tokenMentions, findVolatileParams, maskParams } from '../analyze/urls.js';
 import { coveringScripts, coveringDestinations, exactlyApproved, approvedOwnEntries, originOf } from '../analyze/approval.js';
 import { matchUrl } from '../config/patterns.js';
 import { probeValues, growthFields } from '../analyze/probe-match.js';
@@ -175,8 +175,8 @@ export async function collect({ config, approved, outDir, executable, allowNoSan
       const ownSources = [...(v.sources?.values() ?? [])].filter((x) => x.url && own.has(originOf(x.url)));
       for (const s of v.scripts) {
         if (s.kind === 'external' && s.ref.url && own.has(originOf(s.ref.url))) {
-          const token = classifyUrl(s.ref.url).token;
-          if (token) s.referencedBy = [...new Set(ownSources.filter((x) => x.url !== s.ref.url && x.source.includes(token)).map((x) => x.url))];
+          const mentions = tokenMentions(s.ref.url);
+          if (mentions.length) s.referencedBy = [...new Set(ownSources.filter((x) => x.url !== s.ref.url && mentions.some((m) => x.source.includes(m))).map((x) => x.url))];
         }
       }
       for (const s of v.scripts) {

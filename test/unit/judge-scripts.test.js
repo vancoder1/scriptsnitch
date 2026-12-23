@@ -449,3 +449,24 @@ test('with a source set up, own files outside its paths keep the deploy rules', 
     assert.deepEqual(kinds(at('m1')), ['own-change:medium'], `${url}: no deploy`);
   }
 });
+
+test('a file whose build token the classifier cannot read is accepted only as a build file is', () => {
+  const index = `${SITE}/js/index.3f2a1c9b.js`;
+  const appr = approved({ scripts: [entry({ id: 'app', match: `${SITE}/js/*.{token}.js`, trust: 'deploy', pages: ['/checkout'] })] });
+  const at = (scripts, st) => run(one('/checkout', { scripts }, { sensitive: true }), appr, st);
+  const first = at([ext(index)], state());
+  assert.deepEqual(kinds(first), []);
+  for (const name of ['39371.7082718093.js', 'evil.%33f2a1c9b.js']) {
+    const file = (o) => ext(`${SITE}/js/${name}`, { creator: index, ...o });
+    const dropped = at([ext(index), file()], first.state);
+    assert.deepEqual(kinds(dropped), ['build-file:high'], `${name}: the build does not name it`);
+    assert.deepEqual(kinds(at([ext(index), file()], dropped.state)), ['build-file:high'], `${name}: nor is it known on the next run`);
+    const deployed = at([ext(`${SITE}/js/index.9e8d7c6b.js`), file()], first.state);
+    assert.deepEqual(kinds(deployed), [], `${name}: with a deploy`);
+    assert.ok(deployed.state.sites[SITE].deployTokens.every((t) => typeof t === 'string'));
+    const named = at([ext(index), file({ referencedBy: [index] })], first.state);
+    assert.deepEqual(kinds(named), [], `${name}: the build names it`);
+    assert.deepEqual(kinds(at([ext(index), file()], named.state)), [], `${name}: known from then on`);
+    assert.deepEqual(kinds(at([ext(index), file({ hash: H('edited') })], named.state)), ['in-place-change:high'], `${name}: edited in place`);
+  }
+});

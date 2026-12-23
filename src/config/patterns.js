@@ -1,7 +1,7 @@
 // The pattern grammar of the approved file (design §9 "Patterns"): URLs, destinations, pages and
 // listeners.
 import { domainToASCII } from 'node:url';
-import { isBuildToken } from '../analyze/urls.js';
+import { isBuildToken, isDigitToken } from '../analyze/urls.js';
 import { decodeUnreserved } from '../util/url.js';
 
 const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
@@ -49,33 +49,33 @@ function segmentRegex(segment) {
     else if (part === '{version}') { group++; source += `(${VERSION})`; }
     else source += part.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
   }
-  return { regex: new RegExp(`^${source}$`), tokenGroups };
+  return { regex: new RegExp(`^${source}$`, 'd'), tokenGroups };
 }
 
-function matchSegment(pattern, segment) {
+function matchSegment(pattern, segment, digitToken) {
   // A whole segment that is a build id (Next.js's /_next/static/<id>/) is any token-shaped name, as
   // the URL classifier takes it; inside a file name the token still has to look random.
   if (pattern === '{token}') return /^[A-Za-z0-9_-]{8,64}$/.test(segment);
   const { regex, tokenGroups } = segmentRegex(pattern);
   const m = regex.exec(segment);
   if (!m) return false;
-  return tokenGroups.every((g) => isBuildToken(m[g]));
+  return tokenGroups.every((g) => isBuildToken(m[g]) || (digitToken && isDigitToken(m[g]) && m.indices[g][0] > 1 && segment[m.indices[g][0] - 1] === '.'));
 }
 
-function matchSegments(patternSegs, segs) {
+function matchSegments(patternSegs, segs, digitToken = false) {
   if (patternSegs.length === 0) return segs.length === 0;
   const [head, ...rest] = patternSegs;
   if (head === '**') {
-    for (let i = 0; i <= segs.length; i++) if (matchSegments(rest, segs.slice(i))) return true;
+    for (let i = 0; i <= segs.length; i++) if (matchSegments(rest, segs.slice(i), digitToken)) return true;
     return false;
   }
   if (segs.length === 0) return false;
-  return matchSegment(head, segs[0]) && matchSegments(rest, segs.slice(1));
+  return matchSegment(head, segs[0], digitToken && segs.length === 1) && matchSegments(rest, segs.slice(1), digitToken);
 }
 
-function matchPath(patternPath, path) {
+function matchPath(patternPath, path, digitToken) {
   if (patternPath === '') return true;
-  return matchSegments(patternPath.split('/').slice(1), path.split('/').slice(1));
+  return matchSegments(patternPath.split('/').slice(1), path.split('/').slice(1), digitToken);
 }
 
 function matchQuery(patternQuery, params, accountKeyParams) {
@@ -92,7 +92,8 @@ function matchQuery(patternQuery, params, accountKeyParams) {
   return true;
 }
 
-export function matchUrl(pattern, url, { accountKeyParams = [] } = {}) {
+// digitToken: {token} also takes an all-digit hash in a file name, after a dot (see isDigitToken).
+export function matchUrl(pattern, url, { accountKeyParams = [], digitToken = false } = {}) {
   const p = splitUrlPattern(pattern);
   if (!p) return false;
   let u;
@@ -105,7 +106,7 @@ export function matchUrl(pattern, url, { accountKeyParams = [] } = {}) {
     if (!host.endsWith(`.${parent}`)) return false;
   } else if (host !== p.host) return false;
   // Both sides as the server reads them: /%7Euser is /~user, whichever way either is written.
-  if (!matchPath(decodeUnreserved(p.path), decodeUnreserved(u.pathname))) return false;
+  if (!matchPath(decodeUnreserved(p.path), decodeUnreserved(u.pathname), digitToken)) return false;
   return matchQuery(p.query, u.searchParams, accountKeyParams);
 }
 

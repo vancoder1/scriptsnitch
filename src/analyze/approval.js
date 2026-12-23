@@ -11,7 +11,7 @@ export function coveringScripts(ref, site, path, sensitive) {
     if (!coversPage(e.pages, path, sensitive)) return false;
     if (ref.template) return e.match === 'inline' && (e.trust !== 'exact' || e.template?.includes(ref.template));
     if (!ref.url || e.match === 'inline') return false;
-    return matchUrl(e.match, ref.url, { accountKeyParams: accountKeyParams(ref.url) });
+    return matchUrl(e.match, ref.url, { accountKeyParams: accountKeyParams(ref.url), digitToken: e.trust === 'deploy' });
   });
 }
 

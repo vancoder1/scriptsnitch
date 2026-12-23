@@ -90,13 +90,16 @@ function judgeOwnFile(ctx, page, base, url, cls, obs, covering) {
   const prev = ctx.ownBaseline.has(k);
   const deployEntry = covering.find((e) => e.trust === 'deploy');
   if (covering.some((e) => e.sha256?.includes(hash))) { remember(st, k, hash); return; }
-  const immutable = cls.kind === 'hashed' || cls.kind === 'versioned';
+  // Approved only as a build file, but its address shows no token the classifier reads: an all-digit
+  // hash, or a name written with percent-escapes. Judged as a build file, never kept as an ordinary one.
+  const unread = cls.kind === 'floating' && covering.every((e) => e.trust !== 'deploy' || /\{token\}[^/]*$/.test(e.match));
+  const immutable = cls.kind === 'hashed' || cls.kind === 'versioned' || unread;
   const data = { url, hash, page: page.path, sensitive: page.sensitive, slot: slotOf(url, cls), entryId: deployEntry.id };
   const verdict = verifyFile(ctx.source, ctx.site, url, hash);
   if (verdict) { judgeVerified(ctx, page, base, url, cls, hash, k, verdict, data); return; }
   if (prev && !knownIn(knownHashes(st, k), hash)) {
     if (immutable) {
-      ctx.add({ ...base, kind: 'in-place-change', subject: url, severity: 'high', reasons: [cls.kind === 'hashed' ? 'the content changed at a file name that carries a build token' : `the content of version ${cls.version} changed in place`], evidence: [hash], data });
+      ctx.add({ ...base, kind: 'in-place-change', subject: url, severity: 'high', reasons: [cls.kind !== 'versioned' ? 'the content changed at a file name that carries a build token' : `the content of version ${cls.version} changed in place`], evidence: [hash], data });
     } else if (ctx.evident) {
       ctx.acceptByDeploy(`content:${url}|${hash}`);
       remember(st, k, hash);
@@ -121,16 +124,16 @@ function judgeOwnFile(ctx, page, base, url, cls, obs, covering) {
     }
     return;
   }
-  if (cls.kind === 'hashed' && /\{token\}|\*/.test(deployEntry.match)) {
+  if (unread || (cls.kind === 'hashed' && /\{token\}|\*/.test(deployEntry.match))) {
     const slot = slotOf(url, cls);
     const entrySlot = slot in ctx.entry.current;
     // Loaded directly by the page as its slot's known entry file (see knownEntry in judge.js).
-    const known = !obs.creator && ctx.knownEntry(slot, cls.token);
+    const known = !obs.creator && (unread ? !ctx.entry.previous : ctx.knownEntry(slot, cls.token));
     const referenced = (obs.referencedBy ?? []).some((u) => trustedReferencer(ctx, u));
     if (known || buildFileAccepted({ token: cls.token, referenced, evident: ctx.evident, deployTokens: st.deployTokens })) {
       if (!known) ctx.acceptByDeploy(`content:${url}|${hash}`);
       remember(st, k, hash);
-      if (ctx.evident && !referenced && !st.deployTokens.includes(cls.token)) st.deployTokens.push(cls.token);
+      if (cls.token && ctx.evident && !referenced && !st.deployTokens.includes(cls.token)) st.deployTokens.push(cls.token);
       return;
     }
     if (entrySlot) ctx.reportedSlots.add(slot);

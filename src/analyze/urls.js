@@ -31,6 +31,22 @@ function tokenInFilename(filename) {
   return null;
 }
 
+// A hex hash has no letter about once in a hundred names: 39371.7082718093.js. Digits alone may also be
+// an account number, a date or a timestamp, so classifyUrl leaves such a name floating and its slot
+// whole. Only an approved {token} pattern reads the digits as a hash (matchUrl's digitToken), and the
+// judge then accepts the file only when the build names it or with a deploy.
+export const isDigitToken = (s) => /^\d{8,40}$/.test(s);
+
+// What a script's source holds when it names this file's build token. Digits must be a whole quoted
+// string, as in a chunk map: a number elsewhere in the code names no file.
+export function tokenMentions(url) {
+  const { token } = classifyUrl(url);
+  if (token) return [token];
+  const parts = (URL.parse(url)?.pathname.split('/').pop() ?? '').replace(/\.[mc]?js$/i, '').split('.');
+  const digits = parts.slice(1).findLast(isDigitToken);
+  return digits ? [`"${digits}"`, `'${digits}'`] : [];
+}
+
 // A build id as a whole directory, in the layouts that use one: Next.js /_next/static/<buildId>/.
 // (Directories are not tested with isBuildToken in general: third-party paths are full of ids.)
 const NEXT_BUILD = /\/_next\/static\/([A-Za-z0-9_-]{8,64})\//;

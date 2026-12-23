@@ -108,6 +108,19 @@ export async function report({ snapshotPath, outDir = dirname(snapshotPath), con
     notes.push(...r.notes);
   }
 
+  // While a source check cannot run, changed content is Medium at most: that must not go unnoticed.
+  const sources = [];
+  for (const site of bySite.keys()) {
+    const source = snapshot.sites[site]?.source;
+    if (!source) continue;
+    const st = siteState(state, site);
+    if (source.error) {
+      st.sourceLost = (st.sourceLost ?? 0) + 1;
+      notes.push(`The own files of ${site} were not all checked against ${source.repo}: ${source.error}. A change to the content alone of a file that was not checked is Medium at most.`);
+    } else delete st.sourceLost;
+    sources.push({ site, repo: source.repo, error: source.error });
+  }
+
   const allFindings = [...bySite.values()].flatMap((g) => g.findings);
   const { diffs, fulls, note } = await buildDiffs({ findings: allFindings, snapshot, outDir, github, workflowFile, runId });
   if (note) notes.push(note);
@@ -157,7 +170,7 @@ export async function report({ snapshotPath, outDir = dirname(snapshotPath), con
 
   const reportable = allFindings;
   const counts = openCounts(siteStates, reportable);
-  const run = { startedAt: snapshot.run.startedAt, finishedAt: snapshot.run.finishedAt, failure: null, pages: pagesInfo(snapshot, config), high: reportable.filter((f) => f.severity === 'high').length, medium: reportable.filter((f) => f.severity === 'medium').length, drill: result.drill && { result: result.drill.result, missed: result.drill.missed } };
+  const run = { startedAt: snapshot.run.startedAt, finishedAt: snapshot.run.finishedAt, failure: null, pages: pagesInfo(snapshot, config), sources, high: reportable.filter((f) => f.severity === 'high').length, medium: reportable.filter((f) => f.severity === 'medium').length, drill: result.drill && { result: result.drill.result, missed: result.drill.missed } };
   if (!dryRun) await reconcileStatus(github, { issue: status.issue, previous: status.state, state, run, now, notes });
 
   const out = { ...reportOf({ ...result, findings: reportable }, allProposals), notes };

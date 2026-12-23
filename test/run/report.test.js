@@ -275,3 +275,20 @@ test('the CLI report command judges a snapshot with the GitHub state', async (t)
   assert.equal(siteIssues(h.gh).length, 1);
   assert.equal(await runCli(['report'], { ...opts, env: {} }), 3, 'report needs a repository and a token');
 });
+
+test('a source check that cannot run is on the status issue, with a comment at the third run and when it is back', async (t) => {
+  const h = await establish();
+  t.after(() => rmSync(h.dir, { recursive: true, force: true }));
+  const source = { repo: 'acme/shop', branch: 'main', paths: { '/': '' }, commit: null, onBranch: null, error: 'the deploy marker could not be read', files: {} };
+  const withSource = (s) => Object.assign(snap(), { sites: { [SITE]: { deployMarker: null, source: s } } });
+  const comments = () => (h.gh.state.comments[statusIssue(h.gh).number] ?? []).map((c) => c.body);
+  for (let n = 2; n < 6; n++) await doRun(h, n, withSource(source));
+  assert.match(statusIssue(h.gh).body, /were not all checked against acme[^\n]*the deploy marker could not be read/);
+  assert.match(readFileSync(join(h.dir, 'run5', 'summary.md'), 'utf8'), /were not all checked against acme/);
+  assert.equal(comments().length, 1, 'one comment at the third run, none at the fourth');
+  assert.match(comments()[0], /three runs[^]*the deploy marker could not be read/);
+  await doRun(h, 6, withSource({ ...source, commit: 'a'.repeat(40), onBranch: true, error: null }));
+  assert.ok(!/were not all checked against/.test(statusIssue(h.gh).body));
+  assert.equal(comments().length, 2);
+  assert.match(comments()[1], /checked against their repository again/);
+});
